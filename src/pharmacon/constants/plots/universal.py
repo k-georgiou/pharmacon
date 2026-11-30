@@ -162,8 +162,8 @@ class PlotUniversalSettings(PlotSettingsBase):
         if x_axis == "frame":
             x_axis = "frame_index"
         if x_axis not in {"time_ps", "time_ns", "time_us", "frame_index"}:
-            self._warn(f"Invalid x_axis '{self.x_axis}', using 'time_ns'")
-            x_axis = "time_ns"
+            x_axis = self._field_default("x_axis")
+            self._warn(f"Invalid x_axis '{self.x_axis}', using '{x_axis}'")
         self.x_axis = x_axis
 
         # ---- fonts ----
@@ -217,8 +217,15 @@ class PlotUniversalSettings(PlotSettingsBase):
         # don't iterate the string character-by-character. A single *unquoted* entry
         # arrives as a bare number, which used to raise out of validation and cost the
         # whole figure, so every shape is normalised to a list first.
+        palette = self._field_default("line_colors")
         self.line_colors = self._safe_sequence(
-            self.line_colors, ["#1f77b4"], "line_colors")
+            self.line_colors, palette, "line_colors")
+        # Nothing usable at all (a single bad entry, for instance) means the whole
+        # palette, not its first colour: one colour for every series hides them.
+        if not any(is_color_like(str(c).strip()) for c in self.line_colors):
+            self._warn(f"No usable colour in line_colors {self.line_colors}, "
+                       "using the default palette")
+            self.line_colors = list(palette)
 
         validated = []
         for c in self.line_colors:
@@ -226,7 +233,7 @@ class PlotUniversalSettings(PlotSettingsBase):
 
         if not validated:
             self._warn("line_colors empty, restoring defaults")
-            validated = ["#1f77b4"]
+            validated = list(palette)
 
         self.line_colors = validated
 
@@ -245,13 +252,13 @@ class PlotUniversalSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 

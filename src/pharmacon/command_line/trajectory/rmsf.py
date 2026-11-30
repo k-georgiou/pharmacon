@@ -115,6 +115,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="MDAnalysis selection string(s) for per-atom RMSF calculation. [REQUIRED]",
     )
 
@@ -124,6 +126,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Name(s) to assign to each selection. [REQUIRED]",
     )
 
@@ -245,6 +249,9 @@ def validate(args: argparse.Namespace) -> None:
     # Selections and names
     selections: list[str] = validate_string_list(data.get("selections"), "selections")
     names: list[str] = validate_string_list(data.get("names"), "names")
+    # Names become group/row names in the output: no repeats, no "/".
+    from pharmacon.utils.validation import validate_selection_names
+    validate_selection_names(names)
     if len(selections) != len(names):
         raise ValidationError(
             f"Number of selections ({len(selections)}) must match "
@@ -384,6 +391,10 @@ def run(args: argparse.Namespace) -> None:
         end = n_frames
 
     step = int(args.step)
+    # A window with no frame in it used to be found only after the computation,
+    # leaving a half-written output file behind.
+    from pharmacon.utils.validation import validate_frame_window
+    validate_frame_window(n_frames=n_frames, begin=begin, end=end, step=step)
 
     ref = args.reference_frame
     if ref is not None and ref >= n_frames:
@@ -476,7 +487,8 @@ def run(args: argparse.Namespace) -> None:
             selections=selections_data,
             group_name="rmsf",
             frame_begin=begin,
-            frame_end=end,
+            # The last frame used (the writer records it as inclusive); end is exclusive.
+            frame_end=range(begin, end, step)[-1],
             frame_step=step,
             fitting_group=args.fitting_group,
             overwrite=args.overwrite,

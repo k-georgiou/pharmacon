@@ -27,6 +27,7 @@ from ._base import (
 from .ppi import (
     ProteinProteinInteractionsHeatmap,
     ProteinProteinInteractionsTimelinePairs,
+    _validate_representation,
 )
 from .universal import PlotUniversalSettings
 
@@ -218,6 +219,7 @@ class HBondsOccupancy(PlotSettingsBase):
             self.grid_style = "dashed"
         self.grid_alpha = self._safe_float(self.grid_alpha, 0.4, 0.0, 1.0)
 
+        self.representation = _validate_representation(self)
         self.aa3_to_aa1 = self._safe_bool(self.aa3_to_aa1, True)
         self.disable_title = self._safe_bool(self.disable_title, False)
         self.disable_x_axis = self._safe_bool(self.disable_x_axis, False)
@@ -239,13 +241,13 @@ class HBondsOccupancy(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 
@@ -345,15 +347,17 @@ class HBondsNetwork(PlotSettingsBase):
         self.font_size_labels = self._safe_int(self.font_size_labels, 8, 1)
         self.font_size_cbar = self._safe_int(self.font_size_cbar, 8, 1)
 
-        self.mode = str(self.mode).strip() or "mode2"
+        self.mode = str(self.mode).strip().lower()
+        if self.mode not in {"mode1", "mode2", "mode3"}:
+            self._warn(f"Invalid mode '{self.mode}', using 'mode2'")
+            self.mode = "mode2"
 
         self.threshold = self._safe_float(self.threshold, 0.3, 0.0, 1.0)
         self.top_n = self._safe_int(self.top_n, 200, 0)
         self.min_seq_sep = self._safe_int(self.min_seq_sep, 0, 0)
         self.largest_component = self._safe_bool(self.largest_component, False)
 
-        rep = str(self.representation).strip().lower()
-        self.representation = rep or "chainid:resnameresid"
+        self.representation = _validate_representation(self)
         self.aa3_to_aa1 = self._safe_bool(self.aa3_to_aa1, True)
         self.label_top_n = self._safe_int(self.label_top_n, 15, -1)
 
@@ -361,7 +365,7 @@ class HBondsNetwork(PlotSettingsBase):
         if self.layout not in {"spring", "kamada_kawai", "circular"}:
             self._warn(f"Invalid layout '{self.layout}', using 'spring'")
             self.layout = "spring"
-        self.seed = self._safe_int(self.seed, 42)
+        self.seed = self._safe_int(self.seed, 42, 0, 2**32 - 1)
 
         self.node_size_min = self._safe_float(self.node_size_min, 50.0, 0.0)
         self.node_size_max = self._safe_float(self.node_size_max, 600.0, 0.0)

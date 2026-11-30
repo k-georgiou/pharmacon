@@ -890,7 +890,7 @@ class ProteinLigandInteractionsHeatmap1PlotSettings(PlotSettingsBase):
         self.disable_ticks = self._safe_bool(self.disable_ticks, False)
 
         # HEATMAP
-        self.threshold = self._safe_float(self.threshold, 0.0, 0.0, 1.0)
+        self.threshold = self._safe_float(self.threshold, 0.02, 0.0, 1.0)
 
         self.cmap = self._safe_cmap(self.cmap, "viridis")
 
@@ -908,7 +908,7 @@ class ProteinLigandInteractionsHeatmap1PlotSettings(PlotSettingsBase):
             self.cbar_orientation = "vertical"
 
         self.cbar_shrink = self._safe_float(self.cbar_shrink, 1.0, 0.1, 5.0)
-        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 1.0)
+        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 0.99)
 
         # RESIDUE TRANSFORMS
         self.aa3_to_aa1 = self._safe_bool(self.aa3_to_aa1, False)
@@ -1049,6 +1049,20 @@ class ProteinLigandInteractionsHeatmap2PlotSettings(PlotSettingsBase):
         # Font sizes
         self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
         self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+        # Fonts, weights and tick rotations: previously never checked.
+        self.font_family = self._safe_font_family(
+            self.font_family, self._field_default("font_family"))
+        for name in ("font_size_label", "font_size_title", "font_size_cbar"):
+            setattr(self, name,
+                    self._safe_int(getattr(self, name), self._field_default(name), 1))
+        for name in ("font_weight_label", "font_weight_title",
+                     "font_weight_x", "font_weight_y"):
+            setattr(self, name,
+                    self._safe_font_weight(getattr(self, name), self._field_default(name)))
+        for name in ("x_tick_rotation", "y_tick_rotation"):
+            setattr(self, name,
+                    self._safe_float(getattr(self, name), self._field_default(name),
+                                     -180, 180))
 
         # Filtering / normalization
         self.drop_empty_rows = self._safe_bool(self.drop_empty_rows, True)
@@ -1092,7 +1106,7 @@ class ProteinLigandInteractionsHeatmap2PlotSettings(PlotSettingsBase):
             self._warn("Invalid cbar_orientation, using 'vertical'")
             self.cbar_orientation = "vertical"
         self.cbar_shrink = self._safe_float(self.cbar_shrink, 1.0, 0.1, 2.0)
-        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 1.0)
+        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 0.99)
 
 
 
@@ -1365,7 +1379,7 @@ class ProteinLigandInteractionsLigandMonitorSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -360, 360)
 
         # Filtering
-        self.threshold = self._safe_float(self.threshold, 0.0, 0.0, 1.0)
+        self.threshold = self._safe_float(self.threshold, 0.02, 0.0, 1.0)
         self.drop_empty_rows = self._safe_bool(self.drop_empty_rows, True)
         self.drop_empty_cols = self._safe_bool(self.drop_empty_cols, True)
 
@@ -1407,8 +1421,12 @@ class ProteinLigandInteractionsLigandMonitorSettings(PlotSettingsBase):
         # Colorbar
         self.disable_colorbar = self._safe_bool(self.disable_colorbar, False)
         self.cbar_orientation = str(self.cbar_orientation).strip().lower()
+        if self.cbar_orientation not in {"vertical", "horizontal"}:
+            self._warn(f"Invalid cbar_orientation '{self.cbar_orientation}', "
+                       "using 'vertical'")
+            self.cbar_orientation = "vertical"
         self.cbar_shrink = self._safe_float(self.cbar_shrink, 1.0, 0.1, 2.0)
-        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 1.0)
+        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 0.99)
 
         # Disable switches
         self.disable_title = self._safe_bool(self.disable_title, False)

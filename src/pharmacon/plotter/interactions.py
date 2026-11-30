@@ -187,6 +187,27 @@ def _safe_range_dict(value, field_name: str) -> Dict[str, Tuple[int, int]]:
         return {}
 
 
+def _bottom_below_top(fig, bottom: float, top: float | None = None) -> float:
+    """
+    Keeps a requested bottom margin below the top of the plotting area.
+
+    matplotlib raises "bottom cannot be >= top" when the two meet, which cost the whole
+    figure for a large ``legend_margin_bottom``. The margin is lowered to leave a thin
+    band of axes, and the change is logged.
+
+    :param fig: The figure being laid out.
+    :param bottom: The requested bottom margin, as a fraction of the figure height.
+    :param top: The top margin the layout will use; the figure's current one if None.
+    :return: The bottom margin to apply.
+    """
+    ceiling = (fig.subplotpars.top if top is None else top) - 0.05
+    if bottom < ceiling:
+        return bottom
+    logger.warning("legend_margin_bottom %.2f leaves no room below the top of the plot "
+                   "(%.2f); using %.2f", bottom, ceiling + 0.05, max(ceiling, 0.0))
+    return max(ceiling, 0.0)
+
+
 @isolated_rc
 def plot_protein_ligand_interactions_stacked_column_1_from_file(pta_file, *,
                                                                 group_name: str,
@@ -283,8 +304,8 @@ def plot_protein_ligand_interactions_stacked_column_1_from_file(pta_file, *,
         error_bars = False
 
     if values.size == 0:
-        logger.warning(f"No data available after processing. Skipping {mode_name}.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError(f"No data available after processing. ({mode_name})")
 
     # ALTER CHAINS / SEGMENTS
     chain_map = _safe_range_dict(settings.alter_chains_str, "alter_chains_str") \
@@ -460,7 +481,7 @@ def plot_protein_ligand_interactions_stacked_column_1_from_file(pta_file, *,
         left=0.08,
         right=0.98,
         top=0.92,
-        bottom=settings.legend_margin_bottom
+        bottom=_bottom_below_top(fig, settings.legend_margin_bottom, 0.92)
     )
 
     if settings.tight_layout:
@@ -694,13 +715,14 @@ def plot_protein_ligand_interactions_stacked_column_2_from_file(pta_file, *,
     out_path = (Path(out_dir) / out_name).with_suffix(ext)
 
     # Figure
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     # Bars
     ax.bar(
@@ -809,7 +831,7 @@ def plot_protein_ligand_interactions_stacked_column_2_from_file(pta_file, *,
     # Applied after tight_layout so an explicit margin wins. Left alone when unset,
     # which is how this plot has always been laid out.
     if settings.legend_margin_bottom is not None:
-        fig.subplots_adjust(bottom=settings.legend_margin_bottom)
+        fig.subplots_adjust(bottom=_bottom_below_top(fig, settings.legend_margin_bottom))
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
@@ -1004,13 +1026,14 @@ def plot_protein_ligand_interactions_heatmap_1_from_file(pta_file, *,
     out_path = (Path(out_dir) / out_name).with_suffix(ext)
 
     # Figure
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     im = ax.imshow(
         heatmap_matrix,
@@ -1170,6 +1193,17 @@ def plot_protein_ligand_interactions_heatmap_2_from_file(pta_file, *,
     logger.debug("Discovered %d interaction frame(s)", len(frame_indices))
 
     frame_list_sorted = sorted(frame_indices)
+    # x_limit_min / x_limit_max (frame numbers, inclusive) were validated and
+    # documented but never applied.
+    if settings.x_limit_min is not None:
+        frame_list_sorted = [f for f in frame_list_sorted if f >= settings.x_limit_min]
+    if settings.x_limit_max is not None:
+        frame_list_sorted = [f for f in frame_list_sorted if f <= settings.x_limit_max]
+    if not frame_list_sorted:
+        raise RuntimeError(
+            f"No frame between x_limit_min={settings.x_limit_min} and "
+            f"x_limit_max={settings.x_limit_max}."
+        )
     frame_index_map = {f: i for i, f in enumerate(frame_list_sorted)}
 
     # Build interaction × frame structure
@@ -1282,13 +1316,14 @@ def plot_protein_ligand_interactions_heatmap_2_from_file(pta_file, *,
     out_path = (Path(out_dir) / out_name).with_suffix(ext)
 
     # Plot
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(fig_size_w, fig_size_h),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     im = ax.imshow(
         heatmap_matrix,
@@ -1915,13 +1950,14 @@ def plot_protein_ligand_interactions_ligand_monitor_from_file(pta_file, *,
         raise RuntimeError("Matrix empty after filtering.")
 
     # Figure
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     im = ax.imshow(
         matrix,
@@ -2554,8 +2590,8 @@ def plot_protein_protein_timeline_pairs_from_file(pta_file, *,
                  len(pair_frames), len(frame_indices))
 
     if not pair_frames:
-        logger.warning("No PPI data collected.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError("No PPI data collected.")
 
     pairs_sorted = sorted(
         pair_frames.keys(),
@@ -2588,16 +2624,17 @@ def plot_protein_protein_timeline_pairs_from_file(pta_file, *,
         pairs_sorted = [p for p, keep in zip(pairs_sorted, mask) if keep]
 
     if matrix.size == 0:
-        logger.warning("Matrix empty after filtering.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError("Matrix empty after filtering.")
 
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     im = ax.imshow(
         matrix,
@@ -2849,8 +2886,8 @@ def plot_protein_protein_heatmap_freq_from_file(pta_file,
     )
 
     if matrix.size == 0:
-        logger.warning(f"No data available after processing. Skipping {mode_name}.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError(f"No data available after processing. ({mode_name})")
 
     # Symmetrise so contacts read the same from either residue's row/column.
     if settings.symmetric:
@@ -2874,19 +2911,20 @@ def plot_protein_protein_heatmap_freq_from_file(pta_file,
         residue_labels = [residue_labels[i] for i in idx]
 
     if matrix.size == 0:
-        logger.warning(f"No data left after filtering. Skipping {mode_name}.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError(f"No data left after filtering. ({mode_name})")
 
     # -------------------------------------------------
     # PLOT
     # -------------------------------------------------
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     vmax = settings.vmax if settings.vmax is not None else matrix.max()
 
@@ -3122,8 +3160,8 @@ def plot_protein_protein_interactions_stacked_column_from_file(
             pair_errors[pair][ikey] = pair_errors[pair].get(ikey, 0.0) + std
 
     if not pair_data:
-        logger.warning("No data after filtering.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError("No data after filtering.")
 
     # -------------------------------------------------
     # BUILD MATRIX
@@ -3152,8 +3190,8 @@ def plot_protein_protein_interactions_stacked_column_from_file(
     pairs = [p for p, keep in zip(pairs, mask) if keep]
 
     if matrix.size == 0:
-        logger.warning("No non-zero pairs remain.")
-        return
+        # Used to return quietly, so the run counted a figure it never wrote.
+        raise RuntimeError("No non-zero pairs remain.")
 
     # -------------------------------------------------
     # STANDARD FIGSIZE (STRICT SETTINGS)
@@ -3165,13 +3203,14 @@ def plot_protein_protein_interactions_stacked_column_from_file(
     # requested is easier to diagnose than a setting that does nothing.
     fig_height = settings.fig_size_height
 
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, fig_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     x = np.arange(len(pairs))
     bottom = np.zeros(len(pairs))
@@ -3292,7 +3331,7 @@ def plot_protein_protein_interactions_stacked_column_from_file(
             frameon=settings.legend_frame,
             framealpha=settings.legend_alpha,
         )
-        fig.subplots_adjust(bottom=settings.legend_margin_bottom)
+        fig.subplots_adjust(bottom=_bottom_below_top(fig, settings.legend_margin_bottom))
 
     if settings.tight_layout:
         fig.tight_layout()

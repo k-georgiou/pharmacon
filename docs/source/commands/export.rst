@@ -37,7 +37,7 @@ output directory.
      - Output directory where exported files will be written
    * - ``--overwrite``
      - No
-     - Overwrite existing output files
+     - Replace output files with the same names; other files in the directory are left alone
 
 **Examples**
 
@@ -103,7 +103,7 @@ Export a Pharmacon Structure Analysis (``.psa``) file to CSV, TSV, or FASTA.
      - Output directory where exported files will be written
    * - ``--overwrite``
      - No
-     - Overwrite existing output files
+     - Replace output files with the same names; other files in the directory are left alone
 
 **Examples**
 

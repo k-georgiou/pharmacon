@@ -241,7 +241,9 @@ class PharmaconHDF5File:
 
         value = Path(value).expanduser().resolve()
 
-        if value.suffix not in self.SUPPORTED_EXTENSIONS:
+        # Case-insensitive, as the command-line validators are: "run.PTA" passed
+        # validation and was then refused here, after the analysis had run.
+        if value.suffix.lower() not in self.SUPPORTED_EXTENSIONS:
             raise ValueError(f"Unsupported file extension: {value.suffix}")
 
         if value.exists():

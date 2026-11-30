@@ -231,7 +231,8 @@ def run(args: argparse.Namespace) -> None:
             dataset_meta=not args.disable_dataset_meta,
             compact=not args.verbose,
             max_items=5,
-            file_attrs=args.disable_file_metadata,
+            # File metadata has its own table above; never repeat it in the tree.
+            file_attrs=False,
         )
 
         # Per-input metadata for merged files (verbose only)

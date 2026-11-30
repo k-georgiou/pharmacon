@@ -15,9 +15,9 @@ pharmacon plot pta -i merged.pta -o ./plots -c examples/plot_ini/all_plots.ini
 
 > [!TIP]
 > If you don't want to manage many small files, **`all_plots.ini`** is a
-> single master file with one section per plot type — pass it to any `plot`
-> subcommand and only the relevant sections are read; the rest are silently
-> ignored.
+> single master file with one section per plot type — pass it to `plot pta`
+> with any `.pta` file and only the sections for the plots that file has are
+> used.
 
 > [!IMPORTANT]
 > **The single most common mistake is quoting.** The INI parser splits any
@@ -69,8 +69,9 @@ pharmacon plot pta -i merged.pta -o ./plots -c examples/plot_ini/all_plots.ini
 
 ### 2.1 Sections and aliases
 
-Each plot type has one or more **aliases**. A section header uses any of them —
-case-insensitive, hyphens or underscores both accepted:
+Each plot type has one or more **aliases**. A section header uses any of them,
+case-insensitive. Only the spellings listed for a plot are recognised: most
+list both a hyphen and an underscore form, but not every combination exists.
 
 ```ini
 [PTA-UNIFIED]    ; same plot
@@ -80,13 +81,13 @@ case-insensitive, hyphens or underscores both accepted:
 
 Every plot family's aliases are listed in the per-plot reference below.
 
-### 2.2 Unknown keys are silently ignored
+### 2.2 Unknown keys are reported, not applied
 
-The parser only consumes keys it recognises for a given plot class. This is
-*deliberate* — it lets one master file (`all_plots.ini`) hold sections for
-every plot type without errors. The downside: **a typo in a key name is
-silent.** If a plot looks stubbornly default-styled, re-check your key spelling
-against the per-plot tables.
+The parser only consumes keys it recognises for a given plot class. A key the
+plot does not have is skipped and named in a warning ("ignoring unrecognised
+setting(s) ..."); the plot is still drawn, and the warning does not count
+towards `--maxwarnings`. If a plot looks stubbornly default-styled, look for
+that warning and re-check the key against the per-plot tables.
 
 ### 2.3 Unknown sections produce a warning
 
@@ -102,7 +103,9 @@ typos, section typos are *not* silent.)
 > 2. **An unquoted `#` starts a comment.** Everything after it is discarded.
 >
 > Hex colours contain `#`; several fields take comma-separated payloads.
-> Get the quoting wrong and the value is silently mangled.
+> Get the quoting wrong and the value is mangled. On colour keys an unquoted
+> hex colour (`bg_color = #000000`) is read back as the colour, but quoting it
+> remains the reliable form.
 
 The rules, by field shape:
 
@@ -494,12 +497,12 @@ Interaction-type × frame auto-sized heatmap.
 
 | Key                                                  | Default         | Notes                                        |
 |------------------------------------------------------|-----------------|----------------------------------------------|
-| `threshold`                                          | 0.02            |                                              |
+| `threshold`                                          | 0.02            | accepted for compatibility; this plot counts residues per frame and does not filter by frequency |
 | `normalize`                                          | `none`          | `none`, `by_frame`, `max1` (invalid → `none` + warning) |
 | `xtick_max`                                          | 50              | max x-ticks to show                          |
 | `drop_empty_rows`                                    | `True`          | omit empty rows                              |
-| `per_frame_in`, `per_inter_in`                       | 0.10 / 0.85     | inches per frame / interaction (auto-sizing) |
-| `min_width`, `max_width`, `min_height`, `max_height` | bounds          | auto-size envelope                           |
+| `x_limit_min`, `x_limit_max`                         | empty           | first / last frame number shown (inclusive); empty = all frames |
+| `fig_size_width`, `fig_size_height`                  | 10 / 6          | fixed figure size (empty = these defaults)   |
 
 ### 7.5 Pie charts — `[PLI-PIE-CHARTS-1]`
 One pie per residue + optional collage.
@@ -665,8 +668,8 @@ occupancy. **Built to stay readable on large proteins.**
 ## 10. Common gotchas & troubleshooting
 
 ### "I changed a key but nothing happened"
-- **Typo in the key name** — unknown keys are silently ignored. Check the
-  per-plot table.
+- **Typo in the key name** — unknown keys are skipped with an "ignoring
+  unrecognised setting(s)" warning. Check the per-plot table.
 - **Wrong section alias** — must match a registered alias (an "unknown
   section" warning prints at the end if not).
 - **You quoted wrong** — see §2.4. A mangled `line_colors`/`shading`/

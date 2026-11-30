@@ -301,13 +301,15 @@ class TestValidateFrameRange:
 
     def test_end_less_than_begin_raises(self):
         data = {"begin": 10, "end": 5, "step": 1}
-        with pytest.raises(ValidationError, match="greater than or equal"):
+        with pytest.raises(ValidationError, match="greater than"):
             validate_frame_range(data)
 
-    def test_end_equals_begin_accepted(self):
+    def test_end_equals_begin_raises(self):
+        # 'end' is exclusive: -b 5 -e 5 selects no frame and used to fail only
+        # after the whole trajectory had been processed.
         data = {"begin": 5, "end": 5, "step": 1}
-        begin, end, step = validate_frame_range(data)
-        assert begin == end == 5
+        with pytest.raises(ValidationError, match="greater than"):
+            validate_frame_range(data)
 
     def test_negative_begin_raises(self):
         data = {"begin": -1, "end": 10, "step": 1}

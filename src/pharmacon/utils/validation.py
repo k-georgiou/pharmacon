@@ -409,15 +409,82 @@ def validate_frame_range(data: dict[str, object]) -> tuple[int, int | None, int]
     else:
         end = validate_non_negative_int(raw_end, "end")
     step = validate_positive_int(data.get("step", 1), "step")
-    if end is not None and end < begin:
+    # 'end' is exclusive, so end == begin selects no frame at all; it used to pass
+    # here and fail only after the trajectory had been processed.
+    if end is not None and end <= begin:
         raise ValidationError(
-            f"Argument 'end' ({end}) must be greater than or equal to "
-            f"'begin' ({begin})."
+            f"Argument 'end' ({end}) must be greater than 'begin' ({begin}): "
+            f"the end frame is not included."
         )
     data["begin"] = begin
     data["end"] = end
     data["step"] = step
     return begin, end, step
+
+
+def validate_selection_names(names: list[str], field_name: str = "names") -> list[str]:
+    """
+    Requires every selection name to be unique and free of ``/``.
+
+    The names become group and row names in the output file. Two selections sharing a
+    name were pooled into one statistics row or one replaced the other without a word,
+    and a ``/`` split the HDF5 group so the file could not be read back.
+
+    :param names: The selection names, already trimmed.
+    :type names: list[str]
+    :param field_name: Name of the argument, for the error message.
+    :type field_name: str
+    :return: The names, unchanged.
+    :rtype: list[str]
+    :raises ValidationError: If a name repeats or contains ``/``.
+    """
+    seen: set[str] = set()
+    for name in names:
+        if "/" in name:
+            raise ValidationError(
+                f"Argument '{field_name}' value '{name}' contains '/', which is not allowed: "
+                "the names become group names in the output file."
+            )
+        if name in seen:
+            raise ValidationError(
+                f"Argument '{field_name}' value '{name}' is given more than once; "
+                "every selection needs its own name."
+            )
+        seen.add(name)
+    return names
+
+
+def validate_frame_window(*, n_frames: int, begin: int, end: int, step: int) -> int:
+    """
+    Requires the frame window to contain at least one frame of the trajectory.
+
+    Called once the trajectory is loaded and before anything is computed or written,
+    so a window past the end of the trajectory is reported up front instead of after
+    the analysis has run and left a half-written output file.
+
+    :param n_frames: Number of frames in the trajectory.
+    :type n_frames: int
+    :param begin: First frame of the window.
+    :type begin: int
+    :param end: End of the window (exclusive), already limited to ``n_frames``.
+    :type end: int
+    :param step: Stride.
+    :type step: int
+    :return: The number of frames in the window.
+    :rtype: int
+    :raises ValidationError: If the window holds no frame.
+    """
+    if begin >= n_frames:
+        raise ValidationError(
+            f"Begin frame (-b {begin}) is past the last frame of the trajectory "
+            f"(frame {n_frames - 1})."
+        )
+    count = len(range(begin, end, step))
+    if count == 0:
+        raise ValidationError(
+            f"The frame window -b {begin} -e {end} -s {step} contains no frame."
+        )
+    return count
 
 
 def validate_reference_frame(data: dict[str, object],

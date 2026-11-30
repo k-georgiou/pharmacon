@@ -112,6 +112,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="First selection group(s) for distance calculation. [REQUIRED]",
     )
 
@@ -121,6 +123,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Second selection group(s) for distance calculation. [REQUIRED]",
     )
 
@@ -130,6 +134,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         choices=["MIN", "MAX", "COM", "COG",
                  "min", "max", "com", "cog"],
         help="Distance method per pair: MIN (minimum), MAX (maximum), COM (center of mass), COG (center of geometry). [REQUIRED]",
@@ -141,6 +147,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Name(s) to assign to each distance measurement. [REQUIRED]",
     )
 
@@ -271,6 +279,9 @@ def validate(args: argparse.Namespace) -> None:
     selection1: list[str] = validate_string_list(data.get("selection1"), "selection1")
     selection2: list[str] = validate_string_list(data.get("selection2"), "selection2")
     names: list[str] = validate_string_list(data.get("names"), "names")
+    # Names become group/row names in the output: no repeats, no "/".
+    from pharmacon.utils.validation import validate_selection_names
+    validate_selection_names(names)
 
     raw_method = data.get("method")
     if not isinstance(raw_method, list) or not raw_method:
@@ -447,8 +458,14 @@ def run(args: argparse.Namespace) -> None:
         end = n_frames
 
     step = int(args.step)
+    # A window with no frame in it used to be found only after the computation,
+    # leaving a half-written output file behind.
+    from pharmacon.utils.validation import validate_frame_window
+    validate_frame_window(n_frames=n_frames, begin=begin, end=end, step=step)
 
-    # Validate selections
+    # Validate selections at the first frame analysed: a coordinate-based selection
+    # can be empty at frame 0 and populated at -b, and was refused for it.
+    u.trajectory[begin]
     for name, s1, s2 in zip(args.names, args.selection1, args.selection2):
         for label, sel in [("selection1", s1), ("selection2", s2)]:
             log.trace("Validating %s for '%s': '%s'", label, name, sel)

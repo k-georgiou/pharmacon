@@ -122,7 +122,7 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         "-prt", "--protein",
         metavar="SEL",
         default=None,
-        required=False,
+        required=True,
         help="MDAnalysis selection string for protein atoms (default: None). [REQUIRED]",
     )
 
@@ -846,6 +846,10 @@ def run(args: argparse.Namespace) -> None:
         end = n_frames
 
     step = int(args.step)
+    # A window with no frame in it used to be found only after the computation,
+    # leaving a half-written output file behind.
+    from pharmacon.utils.validation import validate_frame_window
+    validate_frame_window(n_frames=n_frames, begin=begin, end=end, step=step)
 
     log.trace("Selecting atoms for Protein...")
     group1_atoms = u.select_atoms(args.protein)

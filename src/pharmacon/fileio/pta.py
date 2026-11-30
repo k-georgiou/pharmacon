@@ -662,7 +662,8 @@ class PharmaconPTAFile(PharmaconHDF5File):
                     "n_frames": str(int(n_frames)),
                     "n_rows": str(len(data)),
                     "frame_begin": str(begin),
-                    "frame_end": str(end),
+                    # The last frame actually used, as end_inclusive says; the end passed in is exclusive.
+                    "frame_end": str(max(frames)),
                     "frame_step": str(step),
                     "end_inclusive": "True",
                     "normalization": "frequency = count / n_frames",
@@ -694,7 +695,8 @@ class PharmaconPTAFile(PharmaconHDF5File):
                 "completed": "True",
                 "n_frames": str(int(n_frames)),
                 "frame_begin": str(begin),
-                "frame_end": str(end),
+                # The last frame actually used, as end_inclusive says; the end passed in is exclusive.
+                "frame_end": str(max(frames)),
                 "frame_step": str(step),
                 "end_inclusive": "True",
             },
@@ -1229,7 +1231,8 @@ class PharmaconPTAFile(PharmaconHDF5File):
             metadata={
                 "n_rows": str(len(records)),
                 "frame_begin": str(begin),
-                "frame_end": str(end),
+                # The last frame actually used, as end_inclusive says; the end passed in is exclusive.
+                "frame_end": str(max(frames)),
                 "frame_step": str(step),
                 "end_inclusive": "True",
                 "schema": "{label, method, count, mean, std, min, max}",
@@ -1734,7 +1737,8 @@ class PharmaconPTAFile(PharmaconHDF5File):
             metadata={
                 "n_rows": str(len(records)),
                 "frame_begin": str(begin),
-                "frame_end": str(end),
+                # The last frame actually used, as end_inclusive says; the end passed in is exclusive.
+                "frame_end": str(max(frames)),
                 "frame_step": str(step),
                 "end_inclusive": "True",
                 "schema": "{label, kind, count, mean, std, min, max}",
@@ -2483,7 +2487,8 @@ class PharmaconPTAFile(PharmaconHDF5File):
             metadata={
                 "n_rows": str(len(records)),
                 "frame_begin": str(begin),
-                "frame_end": str(end),
+                # The last frame actually used, as end_inclusive says; the end passed in is exclusive.
+                "frame_end": str(max(selected_frames)),
                 "frame_step": str(step),
                 "end_inclusive": "True",
                 "schema": "{label, mean, min, max, median, n}",

@@ -227,7 +227,7 @@ class ProteinProteinInteractionsTimelinePairs(PlotSettingsBase):
             self._warn("Invalid cbar_orientation, using 'vertical'")
             self.cbar_orientation = "vertical"
         self.cbar_shrink = self._safe_float(self.cbar_shrink, 1.0, 0.1, 2.0)
-        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 1.0)
+        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 0.99)
 
         # Disable switches
         self.disable_title = self._safe_bool(self.disable_title, False)
@@ -423,7 +423,7 @@ class ProteinProteinInteractionsHeatmap(PlotSettingsBase):
             self._warn("Invalid cbar_orientation, using 'vertical'")
             self.cbar_orientation = "vertical"
         self.cbar_shrink = self._safe_float(self.cbar_shrink, 1.0, 0.1, 2.0)
-        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 1.0)
+        self.cbar_pad = self._safe_float(self.cbar_pad, 0.04, 0.0, 0.99)
 
         # Disable switches
         self.disable_title = self._safe_bool(self.disable_title, False)

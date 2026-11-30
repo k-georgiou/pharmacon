@@ -115,6 +115,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Selection(s) string(s) to define angles (default: None). [REQUIRED]",
     )
 
@@ -124,6 +126,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Name(s) to assign to each angle (default: None). [REQUIRED]",
     )
 
@@ -245,6 +249,9 @@ def validate(args: argparse.Namespace) -> None:
     # Selections and names
     selections: list[str] = validate_string_list(data.get("selections"), "selections")
     names: list[str] = validate_string_list(data.get("names"), "names")
+    # Names become group/row names in the output: no repeats, no "/".
+    from pharmacon.utils.validation import validate_selection_names
+    validate_selection_names(names)
     data["selections"] = selections
     data["names"] = names
 
@@ -386,6 +393,10 @@ def run(args: argparse.Namespace) -> None:
         end = n_frames
 
     step = int(args.step)
+    # A window with no frame in it used to be found only after the computation,
+    # leaving a half-written output file behind.
+    from pharmacon.utils.validation import validate_frame_window
+    validate_frame_window(n_frames=n_frames, begin=begin, end=end, step=step)
 
     # Resolve angle specifications
     log.info("Resolving angle specifications...")

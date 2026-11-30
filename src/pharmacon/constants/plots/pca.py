@@ -41,6 +41,119 @@ __all__ = [
 ]
 
 
+# Flags and fonts that the PCA validators below did not check. Unchecked, "n" was a
+# truthy string (so "disable_title = n" removed the title), "1" was not a bool (so
+# "plot_in_one = 1" dropped the combined figure), and an unusable font size or weight
+# went straight to matplotlib, which failed the figure.
+_PCA_FLAG_FIELDS: Tuple[str, ...] = (
+    "fig_transparent", "tight_layout", "enable_grid", "disable_title", "disable_legend",
+    "legend_frame", "disable_colorbar", "cumulative_line", "plot_multiple", "plot_in_one",
+)
+_PCA_FONT_SIZE_FIELDS: Tuple[str, ...] = (
+    "font_size_title", "font_size_label", "font_size_ticks", "font_size_legend",
+)
+
+
+def _validate_unchecked_pca_fields(settings: PlotSettingsBase) -> None:
+    """
+    Validates the flags, font sizes, font weight, font family, legend position and grid
+    style of a PCA plot, falling back to that plot's own defaults with a warning.
+
+    It runs before the class's own checks, so a value those checks would replace without
+    a word is reported instead.
+
+    :param settings: The PCA settings object being validated.
+    :type settings: PlotSettingsBase
+    :return: None
+    """
+    for name in _PCA_FLAG_FIELDS:
+        if hasattr(settings, name):
+            setattr(settings, name,
+                    settings._safe_bool(getattr(settings, name), settings._field_default(name)))
+    for name in _PCA_FONT_SIZE_FIELDS:
+        if hasattr(settings, name):
+            setattr(settings, name,
+                    settings._safe_int(getattr(settings, name), settings._field_default(name), 1))
+    settings.font_weight_title = settings._safe_font_weight(
+        settings.font_weight_title, settings._field_default("font_weight_title"))
+    settings.font_family = settings._safe_font_family(
+        settings.font_family, settings._field_default("font_family"))
+    if str(settings.legend_loc).strip().lower() not in VALID_LEGEND_LOCS:
+        settings._warn(f"Invalid legend_loc '{settings.legend_loc}', using "
+                       f"'{settings._field_default('legend_loc')}'")
+        settings.legend_loc = settings._field_default("legend_loc")
+    if str(settings.grid_style).strip() not in VALID_LINE_STYLES:
+        settings._warn(f"Invalid grid_style '{settings.grid_style}', using "
+                       f"'{settings._field_default('grid_style')}'")
+        settings.grid_style = settings._field_default("grid_style")
+
+
+def _parse_component_entry(entry: object) -> int | Tuple[int, int]:
+    """
+    Reads one entry of a ``components`` list: a component number, or a pair written
+    as ``1 2`` (the form the example INIs document) or as a two-number tuple/list.
+
+    :param entry: One entry, as the INI reader delivered it.
+    :type entry: object
+    :return: A component number, or a pair of component numbers.
+    :rtype: int | Tuple[int, int]
+    :raises ValueError: If the entry is neither.
+    """
+    if isinstance(entry, bool):
+        raise ValueError(f"not a component: {entry!r}")
+    if isinstance(entry, int):
+        return entry
+    if isinstance(entry, (tuple, list)) and len(entry) == 2:
+        return int(entry[0]), int(entry[1])
+    tokens = str(entry).split()
+    if len(tokens) == 1:
+        return int(tokens[0])
+    if len(tokens) == 2:
+        return int(tokens[0]), int(tokens[1])
+    raise ValueError(f"not a component or a pair: {entry!r}")
+
+
+def _validate_components(settings: PlotSettingsBase) -> None:
+    """
+    Normalises ``components`` to the forms the PCA plotter accepts: ``None`` (all
+    pairs), a list of component numbers, or a list of pairs. ``1 2, 3 4`` - the form
+    the example INIs document - becomes ``[(1, 2), (3, 4)]``. Anything else, such as a
+    single number, warns and falls back to ``None``.
+
+    :param settings: The PCA settings object being validated.
+    :type settings: PlotSettingsBase
+    :return: None
+    """
+    value = settings.components
+    if value is None:
+        return
+    if isinstance(value, tuple) and len(value) == 2 and all(
+            isinstance(x, int) and not isinstance(x, bool) for x in value):
+        return
+    if isinstance(value, str):
+        entries: list = [part for part in value.split(",") if part.strip()]
+    elif isinstance(value, (list, tuple)):
+        entries = list(value)
+    else:
+        entries = [value]
+    try:
+        parsed = [_parse_component_entry(entry) for entry in entries]
+    except (TypeError, ValueError):
+        parsed = []
+    numbers = [p for p in parsed if isinstance(p, int)]
+    pairs = [p for p in parsed if isinstance(p, tuple)]
+    valid = bool(parsed) and all(
+        n >= 1 for p in parsed for n in ((p,) if isinstance(p, int) else p))
+    if valid and pairs and not numbers:
+        settings.components = pairs
+    elif valid and numbers and not pairs and len(numbers) >= 2:
+        settings.components = numbers
+    else:
+        settings._warn(f"Invalid components '{value}': give at least two component "
+                       "numbers (1, 2, 3) or pairs (1 2, 1 3); plotting all pairs")
+        settings.components = None
+
+
 @dataclass
 class PCAPlotTimeSeriesSettings(PlotSettingsBase):
 
@@ -113,6 +226,8 @@ class PCAPlotTimeSeriesSettings(PlotSettingsBase):
     disable_y_label: bool = False
 
     def _validate_fields(self) -> None:
+
+        _validate_unchecked_pca_fields(self)
 
         self.fig_dpi = self._safe_int(self.fig_dpi, 300, 50, 2000)
         self.fig_size_width = self._safe_float(self.fig_size_width, 10, 2, 40)
@@ -187,13 +302,13 @@ class PCAPlotTimeSeriesSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 
@@ -271,6 +386,8 @@ class PCAPlotScatterSettings(PlotSettingsBase):
 
     def _validate_fields(self) -> None:
 
+        _validate_unchecked_pca_fields(self)
+
         self.fig_dpi = self._safe_int(self.fig_dpi, 300, 50, 2000)
         self.fig_size_width = self._safe_float(self.fig_size_width, 8, 2, 40)
         self.fig_size_height = self._safe_float(self.fig_size_height, 8, 2, 40)
@@ -315,13 +432,13 @@ class PCAPlotScatterSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 
@@ -395,6 +512,8 @@ class PCAPlotVarianceRatioSettings(PlotSettingsBase):
 
     def _validate_fields(self) -> None:
 
+        _validate_unchecked_pca_fields(self)
+
         self.fig_dpi = self._safe_int(self.fig_dpi, 300, 50, 2000)
         self.fig_size_width = self._safe_float(self.fig_size_width, 8, 2, 40)
         self.fig_size_height = self._safe_float(self.fig_size_height, 6, 2, 40)
@@ -434,13 +553,13 @@ class PCAPlotVarianceRatioSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 
@@ -524,8 +643,10 @@ class PCAPlotFESHeatmapSettings(PlotSettingsBase):
 
     def _validate_fields(self) -> None:
 
+        _validate_unchecked_pca_fields(self)
+
         # ---- figure ----
-        self.fig_dpi = self._safe_int(self.fig_dpi, 300, 50, 2000)
+        self.fig_dpi = self._safe_int(self.fig_dpi, 600, 50, 2000)
         self.fig_size_width = self._safe_float(self.fig_size_width, 8, 2, 40)
         self.fig_size_height = self._safe_float(self.fig_size_height, 6, 2, 40)
 
@@ -543,7 +664,7 @@ class PCAPlotFESHeatmapSettings(PlotSettingsBase):
         # ---- bins / smoothing ----
         self.bins = self._safe_int(self.bins, 60, 10, 500)
         self.smooth_sigma = self._safe_float(self.smooth_sigma, 1.0, 0.0, 10.0)
-        self.temperature = self._safe_float(self.temperature, 300.0, 1.0, 1000.0)
+        self.temperature = self._safe_float(self.temperature, 310.0, 1.0, 1000.0)
 
         # ---- contour ----
         self.n_levels = self._safe_int(self.n_levels, 12, 3, 100)
@@ -557,16 +678,7 @@ class PCAPlotFESHeatmapSettings(PlotSettingsBase):
         self.grid_alpha = self._safe_float(self.grid_alpha, 0.3, 0, 1)
 
         # ---- components sanity ----
-        if isinstance(self.components, tuple):
-            if len(self.components) != 2:
-                self.components = (1, 2)
-
-        # ---- safety ----
-        if not isinstance(self.plot_multiple, bool):
-            self.plot_multiple = False
-
-        if not isinstance(self.plot_in_one, bool):
-            self.plot_in_one = False
+        _validate_components(self)
 
         # ---- presentation ----
         if str(self.legend_loc).strip().lower() not in VALID_LEGEND_LOCS:
@@ -583,13 +695,13 @@ class PCAPlotFESHeatmapSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 
@@ -671,8 +783,10 @@ class PCAPlotProbabilityHeatmapSettings(PlotSettingsBase):
 
     def _validate_fields(self) -> None:
 
+        _validate_unchecked_pca_fields(self)
+
         # ---- figure ----
-        self.fig_dpi = self._safe_int(self.fig_dpi, 300, 50, 2000)
+        self.fig_dpi = self._safe_int(self.fig_dpi, 600, 50, 2000)
         self.fig_size_width = self._safe_float(self.fig_size_width, 8, 2, 40)
         self.fig_size_height = self._safe_float(self.fig_size_height, 6, 2, 40)
 
@@ -703,16 +817,7 @@ class PCAPlotProbabilityHeatmapSettings(PlotSettingsBase):
         self.grid_alpha = self._safe_float(self.grid_alpha, 0.3, 0, 1)
 
         # ---- components sanity ----
-        if isinstance(self.components, tuple):
-            if len(self.components) != 2:
-                self.components = (1, 2)
-
-        # ---- safety ----
-        if not isinstance(self.plot_multiple, bool):
-            self.plot_multiple = False
-
-        if not isinstance(self.plot_in_one, bool):
-            self.plot_in_one = False
+        _validate_components(self)
 
         # ---- presentation ----
         if str(self.legend_loc).strip().lower() not in VALID_LEGEND_LOCS:
@@ -729,13 +834,13 @@ class PCAPlotProbabilityHeatmapSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 

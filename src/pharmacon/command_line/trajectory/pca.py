@@ -111,6 +111,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="MDAnalysis selection string(s) for PCA. [REQUIRED]",
     )
 
@@ -120,6 +122,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         default=None,
         required=True,
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Name(s) to assign to each selection. [REQUIRED]",
     )
 
@@ -248,6 +252,9 @@ def validate(args: argparse.Namespace) -> None:
     # Selection and names
     selection: list[str] = validate_string_list(data.get("selection"), "selection")
     names: list[str] = validate_string_list(data.get("names"), "names")
+    # Names become group/row names in the output: no repeats, no "/".
+    from pharmacon.utils.validation import validate_selection_names
+    validate_selection_names(names)
     if len(selection) != len(names):
         raise ValidationError(
             f"Number of selections ({len(selection)}) must match "
@@ -528,6 +535,16 @@ def run(args: argparse.Namespace) -> None:
         end = n_frames
 
     step = int(args.step)
+    # A window with no frame in it used to be found only after the computation,
+    # leaving a half-written output file behind.
+    from pharmacon.utils.validation import validate_frame_window
+    n_window = validate_frame_window(n_frames=n_frames, begin=begin, end=end, step=step)
+    # A covariance needs two frames; one frame used to fail only inside the PCA.
+    if n_window < 2:
+        raise ValidationError(
+            f"PCA needs at least 2 frames, but the window -b {begin} -e {end} -s {step} "
+            f"holds {n_window} frame."
+        )
 
     # Validate all selections against the primary universe
     for name, sel in zip(args.names, args.selection):
@@ -539,6 +556,19 @@ def run(args: argparse.Namespace) -> None:
         if atoms.n_atoms == 0:
             log.critical("Selection for '%s' returned 0 atoms — selection='%s'", name, sel)
             raise RuntimeError(f"Selection has 0 atoms for '{name}' - selection='{sel}'")
+        # N atoms give 3N coordinates, so at most 3N components; asking for more used
+        # to crash after the PCA had run, leaving a half-written file.
+        if args.components > 3 * atoms.n_atoms:
+            raise ValidationError(
+                f"-c {args.components} asks for more principal components than selection "
+                f"'{name}' has coordinates ({atoms.n_atoms} atoms x 3 = {3 * atoms.n_atoms})."
+            )
+        # With F frames, components beyond the F-th carry no variance at all.
+        if args.components > n_window:
+            log.warning(
+                "-c %d is more than the %d frame(s) analysed for '%s': components beyond "
+                "%d carry no variance.", args.components, n_window, name, n_window,
+            )
         log.info("Validated selection '%s': %d atoms.", name, atoms.n_atoms)
 
     # Common kwargs for _run_pca_for_selection
@@ -665,7 +695,12 @@ def run(args: argparse.Namespace) -> None:
             res_u = res["universe"]
 
             variances = pc.variance
-            variance_ratios = variances / variances.sum()
+            # Each component's share of the TOTAL variance of the selection. Dividing
+            # by the sum of the computed components only made the ratio depend on -c
+            # and always sum to 1. cumulated_variance is relative to the full spectrum.
+            import numpy as np
+            cumulated = np.real(np.asarray(pc.results.cumulated_variance, dtype=complex))
+            variance_ratios = np.diff(np.concatenate(([0.0], cumulated)))
 
             for i, frame in enumerate(range(begin, end, step)):
                 pta.write_pca_data(

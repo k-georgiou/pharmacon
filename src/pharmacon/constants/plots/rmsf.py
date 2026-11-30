@@ -8,6 +8,8 @@ Unlike the universal time-series settings (which assume a frame axis), this
 class is shaped for the per-selection / per-atom layout produced by the
 ``trajectory rmsf`` subcommand and merged in by ``merge results``.
 """
+from matplotlib.colors import is_color_like
+
 from ._base import (
     PlotSettingsBase,
     VALID_LEGEND_LOCS,
@@ -297,8 +299,15 @@ class RMSFPlotSettings(PlotSettingsBase):
         # for list-typed fields). Already-listy inputs pass through, and a single
         # unquoted entry - which arrives as a bare number and used to raise out of
         # validation, costing the whole figure - is read as a one-element list.
+        palette = self._field_default("line_colors")
         self.line_colors = self._safe_sequence(
-            self.line_colors, ["#1f77b4"], "line_colors")
+            self.line_colors, palette, "line_colors")
+        # Nothing usable at all (a single bad entry, for instance) means the whole
+        # palette, not its first colour: one colour for every series hides them.
+        if not any(is_color_like(str(c).strip()) for c in self.line_colors):
+            self._warn(f"No usable colour in line_colors {self.line_colors}, "
+                       "using the default palette")
+            self.line_colors = list(palette)
 
         # Validate colors
         validated = []
@@ -307,7 +316,7 @@ class RMSFPlotSettings(PlotSettingsBase):
 
         if not validated:
             self._warn("line_colors empty, restoring defaults")
-            validated = ["#1f77b4"]
+            validated = list(palette)
 
         self.line_colors = validated
 
@@ -338,13 +347,13 @@ class RMSFPlotSettings(PlotSettingsBase):
         self.y_tick_rotation = self._safe_float(self.y_tick_rotation, 0.0, -180, 180)
         # None means "follow the shared label setting", which is what happened before.
         if not self._is_unset(self.font_size_x):
-            self.font_size_x = self._safe_int(self.font_size_x, 10, 1)
+            self.font_size_x = self._safe_int(self.font_size_x, None, 1)
         if not self._is_unset(self.font_size_y):
-            self.font_size_y = self._safe_int(self.font_size_y, 10, 1)
+            self.font_size_y = self._safe_int(self.font_size_y, None, 1)
         if not self._is_unset(self.font_weight_x):
-            self.font_weight_x = self._safe_font_weight(self.font_weight_x, "normal")
+            self.font_weight_x = self._safe_font_weight(self.font_weight_x, None)
         if not self._is_unset(self.font_weight_y):
-            self.font_weight_y = self._safe_font_weight(self.font_weight_y, "normal")
+            self.font_weight_y = self._safe_font_weight(self.font_weight_y, None)
         self.disable_x_label = self._safe_bool(self.disable_x_label, False)
         self.disable_y_label = self._safe_bool(self.disable_y_label, False)
 

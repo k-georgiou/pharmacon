@@ -133,6 +133,10 @@ def test_every_key_propagates(ini_file, section_name, cls, overrides):
         # EXPLICIT values, so skip both blank forms.
         if raw_value is None or (isinstance(raw_value, str) and raw_value == ""):
             continue
+        # The INI parser splits an unquoted comma into a list; a text field
+        # (title, label) carries the text back joined, as the user wrote it.
+        if key in cls._text_field_names() and isinstance(raw_value, list):
+            raw_value = ", ".join(str(item) for item in raw_value)
         actual = getattr(instance, key)
         if not _equal_for_settings(actual, raw_value):
             mismatches.append((key, raw_value, actual))

@@ -61,10 +61,10 @@ Plots that require per-frame data are automatically skipped on merged files
      - Pharmacon INI file with plot-settings overrides (see :doc:`/plot_configuration`)
    * - ``--overwrite``
      - No
-     - Overwrite existing output directory contents
+     - Write into a non-empty output directory, replacing figures with the same names; other files are left alone
    * - ``-mw / --maxwarnings``
      - No
-     - Maximum coercion warnings per plot before the plot is skipped (default: 0)
+     - Maximum coercion warnings per plot before the plot is skipped (default: 0). A skipped or failed plot makes the command exit with status 1 once every other plot has been drawn
    * - ``-l / --log``
      - No
      - Log file (default: ``plot_pta.log``)

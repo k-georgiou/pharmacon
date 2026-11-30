@@ -204,6 +204,69 @@ def _parse_vector_spec(u: Universe | AtomGroup, spec: str) -> Tuple[str, Any]:
     return ("atoms", ag)
 
 
+_TOP_LEVEL_TOKEN_RE = re.compile(r"\(|\)|\bor\b", re.IGNORECASE)
+
+
+def _split_top_level_or(selection_str: str) -> List[str]:
+    """
+    Splits a selection string at the ``or`` operators that are not inside parentheses.
+
+    :param selection_str: An MDAnalysis selection string.
+    :type selection_str: str
+    :return: The parts, in the order written, stripped of surrounding whitespace.
+    :rtype: List[str]
+    """
+    parts: List[str] = []
+    depth = 0
+    start = 0
+    for match in _TOP_LEVEL_TOKEN_RE.finditer(selection_str):
+        token = match.group(0)
+        if token == "(":
+            depth += 1
+        elif token == ")":
+            depth -= 1
+        elif depth == 0:
+            parts.append(selection_str[start:match.start()].strip())
+            start = match.end()
+    parts.append(selection_str[start:].strip())
+    return [part for part in parts if part]
+
+
+def _order_atoms_as_written(u: Universe | AtomGroup, ag: AtomGroup,
+                            selection_str: str) -> AtomGroup:
+    """
+    Puts the atoms of an angle or dihedral in the order the selection writes them.
+
+    MDAnalysis returns a selection sorted by atom index, so ``index 20 or index 0 or
+    index 40`` came back as 0, 20, 40 and the angle was measured at atom 20. When the
+    selection is a chain of ``or`` parts that each pick exactly one atom, the parts give
+    the order. Anything else (``index 0:2``, ``resid 5 and name N CA C``) names no order
+    and is returned unchanged.
+
+    :param u: The Universe or AtomGroup the selection was made on.
+    :type u: Universe | AtomGroup
+    :param ag: The selected atoms, in index order.
+    :type ag: AtomGroup
+    :param selection_str: The selection string as written.
+    :type selection_str: str
+    :return: The atoms in written order, or ``ag`` unchanged.
+    :rtype: AtomGroup
+    """
+    parts = _split_top_level_or(selection_str)
+    if len(parts) != ag.n_atoms:
+        return ag
+    try:
+        picked = [u.select_atoms(part) for part in parts]
+    except Exception:
+        return ag
+    if any(group.n_atoms != 1 for group in picked):
+        return ag
+    indices = [group.atoms[0].ix for group in picked]
+    if len(set(indices)) != len(indices) or set(indices) != set(ag.ix):
+        return ag
+    return ag.universe.atoms[indices]
+
+
 def create_mda_angle_selections(u: Universe | AtomGroup, selection_str: str) -> Dict[str, Any]:
     """
     Analyze and parse a molecular dynamic selection string into angle or dihedral
@@ -233,6 +296,9 @@ def create_mda_angle_selections(u: Universe | AtomGroup, selection_str: str) -> 
 
     # ATOM-BASED ANGLE / DIHEDRAL
     ag = u.select_atoms(selection_str)
+    if ag.n_atoms in (3, 4):
+        # The written order is the measurement: keep it, not MDAnalysis's index order.
+        ag = _order_atoms_as_written(u, ag, selection_str)
 
     if ag.n_atoms == 3:
         return {"type": "angle", "atoms": ag, "spec_str": selection_str}

@@ -836,7 +836,7 @@ bar_width   = 0.9
 
 For ready-to-use templates covering every plot type with all available
 variables, see [`examples/plot_ini/`](examples/plot_ini/) and the
-accompanying [`examples/README.md`](examples/README.md).
+accompanying [`examples/plot_ini/README.md`](examples/plot_ini/README.md).
 
 ---
 
@@ -1111,7 +1111,7 @@ them with `-c`.
 | [`ppi_timeline_pairs.ini`](examples/plot_ini/ppi_timeline_pairs.ini)           | PPI timeline heatmap for top residue-pairs      | `PPI-TIMELINE-PAIRS`        |
 | [`ppi_heatmap.ini`](examples/plot_ini/ppi_heatmap.ini)                         | PPI residue × residue heatmap                   | `PPI-HEATMAP`               |
 | [`ppi_stacked_column.ini`](examples/plot_ini/ppi_stacked_column.ini)           | PPI per-pair stacked column                     | `PPI-STACKED-COLUMN`        |
-| [`pta_unified.ini`](examples/plot_ini/pta_unified.ini)                         | Universal PTA time series (RMSD/RMSF/Rg/SASA/…) | `PTA-UNIFIED`               |
+| [`pta_unified.ini`](examples/plot_ini/pta_unified.ini)                         | Time series of RMSD, angles and distances     | `PTA-UNIFIED`               |
 | [`pca_timeseries.ini`](examples/plot_ini/pca_timeseries.ini)                   | PCA projections vs time                         | `PCA-TIMESERIES`            |
 | [`pca_scatter.ini`](examples/plot_ini/pca_scatter.ini)                         | PCA scatter of two components                   | `PCA-SCATTER`               |
 | [`pca_variance_ratio.ini`](examples/plot_ini/pca_variance_ratio.ini)           | PCA explained-variance scree plot               | `PCA-VARIANCE-RATIO`        |
@@ -1122,15 +1122,14 @@ them with `-c`.
 
 ```bash
 # Single-plot config
-pharmacon plot pta -i run.pta -c examples/plot_ini/pta_unified.ini
+pharmacon plot pta -i run.pta -o figures -c examples/plot_ini/pta_unified.ini
 
 # Master config that covers every plot type
-pharmacon plot pta -i run.pta -c examples/plot_ini/all_plots.ini
-pharmacon plot pca -i run.pta -c examples/plot_ini/all_plots.ini
+pharmacon plot pta -i run.pta -o figures -c examples/plot_ini/all_plots.ini
 ```
 
-Sections not recognised by the invoked subcommand are silently ignored, so
-`all_plots.ini` can safely be reused across different `plot` commands.
+Sections for plots the input file does not contain are simply not used, so
+`all_plots.ini` can be reused for every kind of `.pta` file.
 
 ---
 

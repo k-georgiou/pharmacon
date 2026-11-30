@@ -135,9 +135,19 @@ class PlotSettingsBase:
         instance = cls()
 
         valid_fields = {f.name for f in fields(cls)}
+        text_fields = cls._text_field_names()
 
         for key, value in overrides.items():
             if key in valid_fields:
+                # An empty value ("key =", or "key = ," which reads as an empty list) is
+                # the documented way of saying "use the default". It is skipped here so
+                # the field keeps its default, exactly as if the key were not written.
+                if cls._is_blank_override(value):
+                    continue
+                # The INI reader splits on commas, so "RMSD, backbone" arrives as a list.
+                # A text field wants the text the user wrote, not "['RMSD', 'backbone']".
+                if key in text_fields and isinstance(value, (list, tuple)):
+                    value = ", ".join(str(item) for item in value)
                 setattr(instance, key, value)
 
         # A key this plot does not have used to vanish here without a word, so a typo
@@ -159,6 +169,67 @@ class PlotSettingsBase:
         instance.validate()
         instance._unknown_keys = sorted(unknown)
         return instance
+
+    @staticmethod
+    def _is_blank_override(value: Any) -> bool:
+        """
+        Reports whether an INI override carries no value at all.
+
+        ``key =`` reaches us as an empty (or whitespace-only) string and ``key = ,`` as a
+        list with nothing in it. Both mean "use the default". ``None`` is not blank: it is
+        the INI word ``none``, which some fields accept as a real value (an automatic
+        colour-scale limit, for example).
+
+        :param value: The raw override value.
+        :type value: Any
+        :return: ``True`` when the value is empty, otherwise ``False``.
+        :rtype: bool
+        """
+        if isinstance(value, str):
+            return value.strip() == ""
+        if isinstance(value, (list, tuple)):
+            return all(isinstance(item, str) and item.strip() == "" for item in value)
+        return False
+
+    def _field_default(self, name: str) -> Any:
+        """
+        Returns the default this plot declares for one of its fields.
+
+        Validators fall back to this rather than to a hard-coded literal, so a rejected
+        value lands on the documented default of this plot and not on another plot's.
+
+        :param name: The field name.
+        :type name: str
+        :return: The declared default (a fresh copy for list-valued fields).
+        :rtype: Any
+        :raises KeyError: If the plot has no field of that name.
+        """
+        from dataclasses import MISSING
+
+        for item in fields(self):
+            if item.name == name:
+                if item.default is not MISSING:
+                    return item.default
+                if item.default_factory is not MISSING:
+                    return item.default_factory()
+                return None
+        raise KeyError(name)
+
+    @classmethod
+    def _text_field_names(cls) -> Set[str]:
+        """
+        Names the fields of this plot that hold free text (titles, labels, formats).
+
+        :return: The names of the fields annotated as ``str`` or ``str | None``.
+        :rtype: Set[str]
+        """
+        from typing import get_args
+
+        names: Set[str] = set()
+        for item in fields(cls):
+            if item.type is str or set(get_args(item.type)) == {str, type(None)}:
+                names.add(item.name)
+        return names
 
     # VALIDATION ENTRYPOINT
     def validate(self) -> None:

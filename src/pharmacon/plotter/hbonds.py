@@ -79,17 +79,22 @@ def plot_hbonds_count_per_frame_from_file(pta_file, *, group_name: str,
     y = np.asarray(ys, dtype=float)
     order = np.argsort(x)
     x, y = x[order], y[order]
+    # plot_every_n was documented but never read by this plot.
+    x, y = x[::settings.plot_every_n], y[::settings.plot_every_n]
 
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-    plt.rcParams["font.family"] = settings.font_family
 
     color = settings.line_colors[0] if settings.line_colors else "#1f77b4"
     ax.plot(x, y, color=color, linewidth=settings.line_width,
-            alpha=settings.line_alpha, linestyle=settings.line_style)
+            alpha=settings.line_alpha, linestyle=settings.line_style,
+            **({"marker": "o"} if len(x) == 1 else {}))
 
     if not settings.disable_title:
         ax.set_title(settings.fig_title, fontsize=settings.font_size_title,
@@ -102,6 +107,15 @@ def plot_hbonds_count_per_frame_from_file(pta_file, *, group_name: str,
 
     if settings.enable_grid:
         ax.grid(True, linestyle=settings.grid_style, alpha=settings.grid_alpha)
+
+    # x_min / x_max / y_min / y_max were documented but never read by this plot.
+    # "auto" keeps matplotlib's autoscaling for that end.
+    cur_xmin, cur_xmax = ax.get_xlim()
+    cur_ymin, cur_ymax = ax.get_ylim()
+    ax.set_xlim(settings.x_min if settings.x_min != "auto" else cur_xmin,
+                settings.x_max if settings.x_max != "auto" else cur_xmax)
+    ax.set_ylim(settings.y_min if settings.y_min != "auto" else cur_ymin,
+                settings.y_max if settings.y_max != "auto" else cur_ymax)
 
     _apply_presentation(ax, settings)
 
@@ -174,12 +188,14 @@ def plot_hbonds_occupancy_from_file(pta_file, *, group_name: str, mode_name: str
     labels = [k for k, _ in items]
     values = [v for _, v in items]
 
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-    plt.rcParams["font.family"] = settings.font_family
 
     ypos = np.arange(len(labels))
     # Draw strongest at the top.
@@ -321,12 +337,14 @@ def plot_hbonds_network_from_file(pta_file, *, group_name: str,
                 for w in e_occ]
     cmap = mpl.colormaps[settings.edge_cmap]
 
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-    plt.rcParams["font.family"] = settings.font_family
 
     nx.draw_networkx_edges(
         graph, pos, ax=ax, edge_color=e_occ, edge_cmap=cmap,

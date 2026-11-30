@@ -163,6 +163,26 @@ def _apply_presentation(ax, settings) -> None:
             text.set_fontweight(legend_weight)
 
 
+# The label each x_axis choice stands for, used when the default label was kept.
+_X_AXIS_LABELS: Dict[str, str] = {"frame_index": "Frame", "time_ps": "Time (ps)",
+                                  "time_ns": "Time (ns)", "time_us": "Time (µs)"}
+
+
+def _single_point_marker(n_points: int) -> Dict[str, str]:
+    """
+    Returns the extra plot arguments that make a one-point series visible.
+
+    A line through a single point has no length, so one frame (or one atom) was
+    drawn as empty axes. A marker shows it; longer series are drawn unchanged.
+
+    :param n_points: Number of points in the series.
+    :type n_points: int
+    :return: ``{"marker": "o"}`` for a single point, otherwise an empty dict.
+    :rtype: Dict[str, str]
+    """
+    return {"marker": "o"} if n_points == 1 else {}
+
+
 def _unique_suffixes(labels) -> List[str]:
     """
     Turns labels into file-name suffixes that are distinct from one another.
@@ -456,12 +476,14 @@ def plot_pta_timeseries_from_file(pta_file,
         y_label = f"Value ({units_attr})"
 
     def _plot(labels: list[str], suffix: str = "") -> None:
+        # Set before the figure exists: text created with it keeps the font
+        # family it was born with, so setting it afterwards had no effect.
+        plt.rcParams["font.family"] = settings.font_family
         fig, ax = plt.subplots(
             figsize=(settings.fig_size_width, settings.fig_size_height),
             dpi=settings.fig_dpi,
             facecolor=settings.bg_color,
         )
-        plt.rcParams["font.family"] = settings.font_family
 
         n_colors = max(1, len(settings.line_colors))
 
@@ -483,6 +505,7 @@ def plot_pta_timeseries_from_file(pta_file,
                 alpha=settings.line_alpha,
                 linestyle=settings.line_style,
                 label=label,
+                **_single_point_marker(len(x)),
             )
 
             if is_merged and settings.show_std_band:
@@ -501,7 +524,12 @@ def plot_pta_timeseries_from_file(pta_file,
                 fontweight=settings.font_weight_title,
             )
 
-        ax.set_xlabel(settings.x_label, fontsize=settings.font_size_label, fontweight=settings.font_weight_label)
+        # The default label is "Time (ns)"; kept as is it used to sit on an axis of
+        # frames or picoseconds. A label the user wrote is never replaced.
+        x_label = settings.x_label
+        if x_label == "Time (ns)":
+            x_label = _X_AXIS_LABELS.get(settings.x_axis, x_label)
+        ax.set_xlabel(x_label, fontsize=settings.font_size_label, fontweight=settings.font_weight_label)
         ax.set_ylabel(y_label, fontsize=settings.font_size_label, fontweight=settings.font_weight_label)
         ax.tick_params(labelsize=settings.font_size_ticks)
 
@@ -671,12 +699,14 @@ def plot_pta_rmsf_from_file(pta_file,
         effective_format = "{atom_name}"
 
     def _plot(plot_labels: list[str], suffix: str = "") -> None:
+        # Set before the figure exists: text created with it keeps the font
+        # family it was born with, so setting it afterwards had no effect.
+        plt.rcParams["font.family"] = settings.font_family
         fig, ax = plt.subplots(
             figsize=(settings.fig_size_width, settings.fig_size_height),
             dpi=settings.fig_dpi,
             facecolor=settings.bg_color,
         )
-        plt.rcParams["font.family"] = settings.font_family
 
         n_colors = max(1, len(settings.line_colors))
 
@@ -701,6 +731,10 @@ def plot_pta_rmsf_from_file(pta_file,
         # source-of-truth and assume other overlaid selections share positions.
         tick_positions: list[float] = []
         tick_labels: list[str] = []
+        # With several selections overlaid, every one is drawn at its own positions,
+        # so each tick names every atom drawn there ("N/CA"). The labels used to come
+        # from the first selection only and sat under the other selections' atoms.
+        labels_at: Dict[float, list[str]] = {}
 
         colors_by_label = getattr(settings, "colors_by_label_map", {}) or {}
 
@@ -727,6 +761,7 @@ def plot_pta_rmsf_from_file(pta_file,
                 alpha=settings.line_alpha,
                 linestyle=settings.line_style,
                 label=label,
+                **_single_point_marker(len(x_sorted)),
             )
 
             if is_merged and settings.show_std_band and content["std"] is not None:
@@ -738,8 +773,18 @@ def plot_pta_rmsf_from_file(pta_file,
                     linewidth=0,
                 )
 
-            # Build tick metadata from the first selection only.
-            if i == 0 and effective_format:
+            if len(plot_labels) > 1 and effective_format:
+                for k, j in enumerate(order):
+                    try:
+                        text = effective_format.format(**info[int(j)])
+                    except Exception:
+                        text = str(info[int(j)].get("atom_name", ""))
+                    names_here = labels_at.setdefault(float(x_sorted[k]), [])
+                    if text not in names_here:
+                        names_here.append(text)
+
+            # A single selection is labelled from its own rows, exactly as before.
+            if i == 0 and effective_format and len(plot_labels) == 1:
                 info_sorted = [info[int(j)] for j in order]
                 tick_positions = [float(x_sorted[k]) for k in range(len(x_sorted))]
                 tick_labels = []
@@ -757,7 +802,17 @@ def plot_pta_rmsf_from_file(pta_file,
                 fontweight=settings.font_weight_title,
             )
 
-        ax.set_xlabel(settings.x_label,
+        if labels_at:
+            tick_positions = sorted(labels_at)
+            tick_labels = ["/".join(labels_at[pos]) for pos in tick_positions]
+
+        # The default label is "Residue"; kept as is it used to sit on an axis of
+        # atoms. A label the user wrote is never replaced.
+        x_label = settings.x_label
+        if x_label == "Residue":
+            x_label = {"atom_index": "Atom index", "position": "Position",
+                       "atom_name": "Atom"}.get(x_axis, x_label)
+        ax.set_xlabel(x_label,
                       fontsize=settings.font_size_label,
                       fontweight=settings.font_weight_label)
         ax.set_ylabel(settings.y_label,
@@ -896,14 +951,25 @@ def plot_pca_timeseries_from_file(pta_file,
         "Collected %d frame(s) → %d PC series %s",
         frame_count, len(data), sorted(data.keys()),
     )
+    # A requested component the file does not hold used to leave empty axes.
+    missing = [pc for pc in settings.pcs if pc not in data]
+    if not data:
+        raise RuntimeError(
+            f"None of the requested components ({', '.join(f'PC{pc}' for pc in missing)}) "
+            f"is in the file."
+        )
+    if missing:
+        logger.warning("Requested component(s) not in the file, not drawn: %s",
+                       ", ".join(f"PC{pc}" for pc in missing))
 
+    # Set before the figure exists: text created with it keeps the font
+    # family it was born with, so setting it afterwards had no effect.
+    plt.rcParams["font.family"] = settings.font_family
     fig, ax = plt.subplots(
         figsize=(settings.fig_size_width, settings.fig_size_height),
         dpi=settings.fig_dpi,
         facecolor=settings.bg_color,
     )
-
-    plt.rcParams["font.family"] = settings.font_family
 
     for pc, content in sorted(data.items()):
         ax.plot(
@@ -915,16 +981,21 @@ def plot_pca_timeseries_from_file(pta_file,
         )
 
     if not settings.disable_title:
-        ax.set_title(settings.fig_title, fontsize=settings.font_size_title)
+        ax.set_title(settings.fig_title, fontsize=settings.font_size_title,
+                     fontweight=settings.font_weight_title)
 
     ax.set_xlabel(settings.x_label, fontsize=settings.font_size_label)
     ax.set_ylabel(settings.y_label, fontsize=settings.font_size_label)
+    # font_size_ticks was documented and validated but never applied.
+    ax.tick_params(labelsize=settings.font_size_ticks)
 
     if settings.enable_grid:
         ax.grid(True, linestyle=settings.grid_style, alpha=settings.grid_alpha)
 
     if not settings.disable_legend:
-        ax.legend(fontsize=settings.font_size_legend)
+        # legend_frame / legend_alpha were documented but never applied.
+        ax.legend(fontsize=settings.font_size_legend, frameon=settings.legend_frame,
+                  framealpha=settings.legend_alpha)
 
     _apply_presentation(ax, settings)
     if settings.tight_layout:
@@ -1016,10 +1087,11 @@ def plot_pca_scatter_from_file(pta_file,
     # this plot, and none of them reached the axes: the labels were hard-coded from the
     # component numbers and nothing passed a font size. They are honoured now, falling
     # back to the component names when no label is given.
-    ax.set_xlabel(settings.x_label or f"PC{settings.pc_x}",
-                  fontsize=settings.font_size_label)
-    ax.set_ylabel(settings.y_label or f"PC{settings.pc_y}",
-                  fontsize=settings.font_size_label)
+    # The defaults are "PC1"/"PC2"; kept as is they used to label PC3 as PC1.
+    x_label = settings.x_label if settings.x_label not in ("", "PC1") else f"PC{settings.pc_x}"
+    y_label = settings.y_label if settings.y_label not in ("", "PC2") else f"PC{settings.pc_y}"
+    ax.set_xlabel(x_label, fontsize=settings.font_size_label)
+    ax.set_ylabel(y_label, fontsize=settings.font_size_label)
     ax.tick_params(labelsize=settings.font_size_ticks)
 
     if not settings.disable_title:
@@ -1884,7 +1956,7 @@ def export_pca_summary(pta_file,
                 best_id = basin_id
         return best_id, best_d
 
-    def _first_pc_index_for_threshold(cum_percentages: np.ndarray, threshold: float) -> int:
+    def _first_pc_index_for_threshold(cum_percentages: np.ndarray, threshold: float) -> int | None:
         """
         Calculates the index for the first principal component that meets or exceeds a given
         threshold in cumulative percentages. This function determines the smallest index in
@@ -1895,10 +1967,12 @@ def export_pca_summary(pta_file,
             explained variance. Should be sorted in ascending order.
         :param threshold: A float representing the threshold value to determine the index.
         :return: The 1-based index (int) that corresponds to the first principal component
-            meeting or exceeding the threshold.
+            meeting or exceeding the threshold, or None when the stored components do not
+            reach it (the last component used to be reported instead).
         """
         idx = np.searchsorted(cum_percentages, threshold, side="left")
-        idx = min(idx, len(cum_percentages) - 1)
+        if idx >= len(cum_percentages):
+            return None
         return int(idx + 1)
 
     def _top_rows(rows: list[dict], key: str, n: int, reverse: bool = True, finite_only: bool = False) -> list[dict]:

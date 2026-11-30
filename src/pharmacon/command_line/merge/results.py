@@ -8,6 +8,7 @@ merge results — Merge multiple pharmacon trajectory analysis files into one.
 from __future__ import annotations
 
 import argparse
+import hashlib
 from pathlib import Path
 from typing import List
 
@@ -78,6 +79,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         required=True,
         metavar="FILE",
         nargs="+",
+        # A repeated flag adds to the list instead of replacing it.
+        action="extend",
         help="Input Pharmacon Trajectory Analysis file(s) to merge. [REQUIRED]",
     )
 
@@ -131,6 +134,95 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
                      help="Logging level for terminal logging (default: INFO). [OPTIONAL]", )
 
     return parser
+
+
+def _file_identity(path: Path) -> tuple[int, int]:
+    """
+    Returns the pair of numbers that identifies a file on disk, whatever it is called.
+
+    Comparing resolved paths catches a file named twice in the same way, but not one file
+    reached under two different names: on a case-insensitive filesystem (the macOS
+    default) ``rep_A.pta`` and ``REP_A.pta`` are the same file, and a hard link gives a
+    file a second, unrelated name. ``Path.resolve`` normalises neither, so the same
+    replica could be merged twice. The device and inode numbers are the same however the
+    file is reached.
+
+    :param path: Path to an existing file.
+    :type path: Path
+    :return: The ``(st_dev, st_ino)`` pair of the file.
+    :rtype: tuple[int, int]
+    """
+    status = path.stat()
+    return status.st_dev, status.st_ino
+
+
+def _dataset_bytes(values: object) -> bytes:
+    """
+    Serialises the contents of one HDF5 dataset to bytes for hashing.
+
+    Numeric datasets are taken as their raw array bytes. Object datasets - the per-frame
+    records PTA files store as JSON strings - are joined item by item without decoding,
+    so two datasets give the same bytes only if every stored record is identical.
+
+    :param values: The dataset contents, as read with ``dataset[()]``.
+    :type values: object
+    :return: A byte representation of the contents.
+    :rtype: bytes
+    """
+    import numpy as np
+
+    array = np.asarray(values)
+    if array.dtype.kind == "O":
+        return b"\x00".join(
+            item if isinstance(item, bytes) else str(item).encode("utf-8")
+            for item in array.ravel()
+        )
+    return array.tobytes()
+
+
+def _data_digest(path: Path) -> str:
+    """
+    Returns a SHA-256 digest of every dataset in a PTA file, ignoring its attributes.
+
+    A copied replica cannot be told apart by its metadata: ``fingerprint``,
+    ``blueprint`` and ``artifact_token`` describe the analysis set-up, so they are equal
+    for genuinely different replicas too, and ``created_at`` has one-second resolution.
+    The results themselves can be: two independent trajectories do not produce exactly
+    the same values, so identical data means the same run was supplied twice. Attributes
+    are left out so that one trajectory analysed twice is caught as well as a byte copy.
+
+    :param path: Path to a validated PTA file.
+    :type path: Path
+    :return: The hexadecimal digest of the file's datasets.
+    :rtype: str
+    """
+    import h5py
+
+    names: list[str] = []
+
+    def collect(name: str, obj: object) -> None:
+        """
+        Records the path of every dataset met while walking the file.
+
+        :param name: Path of the object within the file.
+        :type name: str
+        :param obj: The HDF5 object at that path.
+        :type obj: object
+        :return: None, so that the walk continues.
+        :rtype: None
+        """
+        if isinstance(obj, h5py.Dataset):
+            names.append(name)
+
+    digest = hashlib.sha256()
+    with h5py.File(path, "r") as handle:
+        handle.visititems(collect)
+        for name in sorted(names):
+            dataset = handle[name]
+            digest.update(name.encode("utf-8"))
+            digest.update(str(dataset.shape).encode("utf-8"))
+            digest.update(_dataset_bytes(dataset[()]))
+    return digest.hexdigest()
 
 
 def _validate_pta_inputs(paths: list[Path]) -> None:
@@ -195,8 +287,9 @@ def validate(args: argparse.Namespace) -> None:
     :param args: The parsed command-line arguments.
     :type args: argparse.Namespace
     :raises ValidationError: If the provided arguments fail to meet the validation
-        criteria, including file existence, file duplication, invalid flag values,
-        and unsupported value types or ranges.
+        criteria, including file existence, fewer than two inputs, file duplication
+        (the same file under any name, or two files holding identical data), invalid
+        flag values, and unsupported value types or ranges.
     """
     data: dict[str, object] = vars(args).copy()
 
@@ -204,6 +297,13 @@ def validate(args: argparse.Namespace) -> None:
     raw_inputs = data.get("input")
     if not isinstance(raw_inputs, (list, tuple)) or len(raw_inputs) == 0:
         raise ValidationError("At least one '--input' file must be provided.")
+
+    # A merge combines replicas. A single file has nothing to combine with, yet it was
+    # written out as a "merged" file reporting n=1 and no spread.
+    if len(raw_inputs) < 2:
+        raise ValidationError(
+            f"Merging needs at least 2 input files, got {len(raw_inputs)}."
+        )
 
     inputs: list[Path] = []
     for item in raw_inputs:
@@ -214,16 +314,37 @@ def validate(args: argparse.Namespace) -> None:
         )
         inputs.append(path)
 
-    # Duplicate input guard
-    seen: set[Path] = set()
+    # Duplicate input guard. Files are compared by device and inode rather than by
+    # path, so one file reached under two names - a case variant on a case-insensitive
+    # filesystem, or a hard link - is refused as well as a repeated path.
+    seen: dict[tuple[int, int], Path] = {}
     for path in inputs:
-        if path in seen:
-            raise ValidationError(f"Duplicate input file: '{path}'.")
-        seen.add(path)
+        identity: tuple[int, int] = _file_identity(path)
+        if identity in seen:
+            first: Path = seen[identity]
+            if first == path:
+                raise ValidationError(f"Duplicate input file: '{path}'.")
+            raise ValidationError(
+                f"Duplicate input file: '{path}' is the same file as '{first}'."
+            )
+        seen[identity] = path
     data["input"] = inputs
 
     # Per-file PTA content validation (hard errors).
     _validate_pta_inputs(inputs)
+
+    # Identical-data guard. A copied file passes every check above and would be merged
+    # as a second, independent replica: n=2 with a standard deviation of exactly zero,
+    # which reads as two perfectly reproducible runs.
+    digests: dict[str, Path] = {}
+    for path in inputs:
+        digest: str = _data_digest(path)
+        if digest in digests:
+            raise ValidationError(
+                f"'{digests[digest]}' and '{path}' contain identical data; the same "
+                f"replica appears to have been supplied twice."
+            )
+        digests[digest] = path
 
     # Overwrite flag
     overwrite: bool = validate_bool_flag(data.get("overwrite", False), "overwrite")

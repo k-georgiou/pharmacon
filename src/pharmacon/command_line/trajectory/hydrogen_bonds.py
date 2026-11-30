@@ -639,6 +639,10 @@ def run(args: argparse.Namespace) -> None:
         end = n_frames
 
     step = int(args.step)
+    # A window with no frame in it used to be found only after the computation,
+    # leaving a half-written output file behind.
+    from pharmacon.utils.validation import validate_frame_window
+    validate_frame_window(n_frames=n_frames, begin=begin, end=end, step=step)
 
     # Validate selection
     log.trace("Selecting atoms for selection group...")

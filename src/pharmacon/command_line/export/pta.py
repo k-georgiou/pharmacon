@@ -125,7 +125,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         "--overwrite",
         action="store_true",
         default=False,
-        help="Overwrite existing output files. Default='False'. Type='bool' [OPTIONAL]",
+        help="Replace output files with the same names; other files are left alone. "
+             "Default='False'. Type='bool' [OPTIONAL]",
     )
 
     return parser
@@ -164,16 +165,12 @@ def validate(args: argparse.Namespace) -> None:
     data["format"] = fmt
 
     # ── Output directory ─────────────────────────────────────────────────────
-    import shutil
-
+    # --overwrite used to delete the whole directory first, including the input and
+    # any unrelated file. It now only allows replacing the files this command writes.
     output_dir = Path(str(data.get("output", ""))).expanduser().resolve()
 
     if output_dir.exists():
-        if output_dir.is_dir():
-            if overwrite:
-                shutil.rmtree(output_dir)
-                output_dir.mkdir(parents=True)
-        else:
+        if not output_dir.is_dir():
             raise ValidationError(
                 f"Output path is not a directory: '{output_dir}'."
             )
@@ -246,6 +243,9 @@ def run(args: argparse.Namespace) -> None:
 
         # Write metadata.json
         subheader("Metadata")
+        # Checked like every other output: it used to be replaced unconditionally,
+        # even when the command then refused because another output existed.
+        _check_overwrite(output_dir / "metadata.json", args.overwrite)
         _write_metadata_json(pta, output_dir)
         console.print(f"  [green]Written:[/green] {output_dir / 'metadata.json'}")
 
@@ -446,9 +446,9 @@ def run(args: argparse.Namespace) -> None:
                 console.print(f"  [green]Written:[/green] {out_stats}")
                 exported.append(str(out_stats))
 
-        # PCA groups
+        # PCA groups ("pca_<name>" is what `trajectory pca` writes, one per selection)
         for group_name in sorted(groups):
-            if group_name not in _PCA_GROUPS:
+            if group_name not in _PCA_GROUPS and not group_name.startswith("pca_"):
                 continue
 
             subheader(f"Exporting: {group_name}")

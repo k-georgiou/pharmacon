@@ -118,7 +118,8 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         "--overwrite",
         action="store_true",
         default=False,
-        help="Overwrite existing output directory. Default='False'. Type='bool' [OPTIONAL]",
+        help="Write into a non-empty output directory, replacing figures with the same names; "
+             "other files are left alone. Default='False'. Type='bool' [OPTIONAL]",
     )
     out.add_argument(
         "-mw", "--maxwarnings",
@@ -197,19 +198,19 @@ def validate(args: argparse.Namespace) -> None:
     data["maxwarnings"] = maxwarnings
 
     # Output directory
-    import shutil
-
+    # --overwrite used to delete the whole directory first: every unrelated file in
+    # it, the input when it lived there and the -c INI. It now only lets the plots be
+    # written into a directory that is not empty; figures with the same names are
+    # replaced and nothing else is touched.
     output_dir = Path(str(data.get("output", ""))).expanduser().resolve()
 
     if output_dir.exists():
         if output_dir.is_dir():
-            if overwrite:
-                shutil.rmtree(output_dir)
-                output_dir.mkdir(parents=True)
-            elif any(output_dir.iterdir()):
+            if not overwrite and any(output_dir.iterdir()):
                 raise ValidationError(
                     f"Output directory is not empty: '{output_dir}'. "
-                    "Use --overwrite to replace it."
+                    "Use --overwrite to write into it (figures with the same "
+                    "names are replaced; other files are left alone)."
                 )
         else:
             raise ValidationError(
@@ -766,6 +767,14 @@ def run(args: argparse.Namespace) -> None:
             f"  [yellow]Warning:[/yellow] config file contained "
             f"{len(unknown_sections)} section(s) that did not match any "
             f"known plot-settings alias: {', '.join(sorted(unknown_sections))}"
+        )
+
+    # A figure that was skipped or failed used to leave the exit status at 0, so a
+    # script could not tell an incomplete run from a complete one. Every figure that
+    # could be drawn has been written by now; the run is reported as failed.
+    if skipped:
+        raise RuntimeError(
+            f"{len(skipped)} plot(s) were not drawn; see the list above."
         )
 
     header("Done")

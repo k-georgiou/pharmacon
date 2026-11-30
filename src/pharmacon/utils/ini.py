@@ -27,6 +27,7 @@ list syntax are preserved as Python lists with per-element coercion.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -107,6 +108,41 @@ def _coerce_value(value: Any) -> Any:
     return _coerce_scalar(value)
 
 
+_COLOUR_KEY = re.compile(r"(^|_)colou?rs?($|_)")
+_HEX = r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})"
+_UNQUOTED_HEX_COMMENT = re.compile(rf"^\s*({_HEX}(?:\s*,\s*{_HEX})*)\s*(?:#.*)?$")
+
+
+def _unquoted_hex_colours(key: str, value: Any, comment: str | None) -> str | list[str] | None:
+    """
+    Recovers a hex colour written without quotes on a colour key.
+
+    A ``#`` starts a comment, so ``bg_color = #000000`` reaches us as an empty value
+    with ``#000000`` as its comment, and the colour the user chose would be dropped
+    without a word. When a colour key is empty and its comment is nothing but hex
+    colours (optionally followed by a real comment), those colours are the value.
+
+    :param key: The INI key.
+    :type key: str
+    :param value: The value configobj parsed for the key.
+    :type value: Any
+    :param comment: The inline comment configobj kept for the key, if any.
+    :type comment: str | None
+    :return: The recovered colour or list of colours, or ``None`` to keep the value.
+    :rtype: str | list[str] | None
+    """
+    if not comment or not _COLOUR_KEY.search(key) or key.startswith("colors_by"):
+        return None
+    empty = value == "" or (isinstance(value, list) and not any(str(v).strip() for v in value))
+    if not empty:
+        return None
+    match = _UNQUOTED_HEX_COMMENT.match(comment)
+    if match is None:
+        return None
+    colours = [part.strip() for part in match.group(1).split(",")]
+    return colours[0] if len(colours) == 1 else colours
+
+
 def _section_to_namespace(section: Any) -> SimpleNamespace:
     """
     Recursively converts a structured section object into a SimpleNamespace.
@@ -122,7 +158,9 @@ def _section_to_namespace(section: Any) -> SimpleNamespace:
     """
     ns = SimpleNamespace()
     for key in section.scalars:
-        setattr(ns, key, _coerce_value(section[key]))
+        value = section[key]
+        recovered = _unquoted_hex_colours(key, value, section.inline_comments.get(key))
+        setattr(ns, key, _coerce_value(value if recovered is None else recovered))
     for key in section.sections:
         setattr(ns, key, _section_to_namespace(section[key]))
     return ns

@@ -237,5 +237,7 @@ class TestLineColorsStringInput:
         assert s.line_colors == ["#1f77b4", "#ff7f0e"]
 
     def test_empty_string_restores_default(self):
+        # The default is the full palette, not its first colour: one colour for
+        # every selection is what an empty key used to produce, by mistake.
         s = RMSFPlotSettings.from_dict({"line_colors": ""})
-        assert s.line_colors == ["#1f77b4"]
+        assert s.line_colors == RMSFPlotSettings().line_colors
