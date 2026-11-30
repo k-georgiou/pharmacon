@@ -20,6 +20,7 @@ from scipy.ndimage import gaussian_filter, minimum_filter
 
 
 from pharmacon.logger import get_logger, PharmaconLogger
+from pharmacon.utils.generic_numbering import generic_numbering_of
 from pharmacon.constants.plots import (PlotUniversalSettings, RMSFPlotSettings,
                                        PCAPlotTimeSeriesSettings, PCAPlotScatterSettings,
                                        PCAPlotVarianceRatioSettings, PCAPlotProbabilityHeatmapSettings,
@@ -631,6 +632,11 @@ def plot_pta_rmsf_from_file(pta_file,
         raise ValueError(f"No RMSF selections found under group '{group_name}'.")
     logger.debug("Discovered %d selection(s) under '%s'", len(labels), group_name)
 
+    # {generic} looks residues up in the INI's generic_numbering table; only when the
+    # format asks for it, so a plot that never shows it never reports missing residues.
+    numbering = generic_numbering_of(settings) if "{generic" in str(settings.xtick_format) \
+        else None
+
     rows_total = 0
     for label in labels:
         dset_path = f"{group_name}/selection_{label}/atoms"
@@ -648,6 +654,10 @@ def plot_pta_rmsf_from_file(pta_file,
         for idx, row in enumerate(dset):
             rec = json.loads(row)
             rows_total += 1
+
+            # renumber_int is added to every residue number: the axis and {resid}
+            if settings.renumber and settings.renumber_int is not None and "resid" in rec:
+                rec["resid"] = int(rec["resid"]) + settings.renumber_int
 
             # x value depends on requested axis
             if x_axis == "resid":
@@ -673,6 +683,8 @@ def plot_pta_rmsf_from_file(pta_file,
                 "resname":    rec.get("resname", ""),
                 "atom_name":  rec.get("atom_name", ""),
                 "position":   idx,
+                "generic":    (numbering.residue_text(rec.get("resname", ""), rec.get("resid", 0))
+                               if numbering is not None else str(rec.get("resid", 0))),
             })
 
         if not xs:

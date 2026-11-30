@@ -1102,6 +1102,7 @@ them with `-c`.
 | File                                                                           | Plot                                            | Section alias(es)           |
 |--------------------------------------------------------------------------------|-------------------------------------------------|-----------------------------|
 | [`all_plots.ini`](examples/plot_ini/all_plots.ini)                             | Master file covering every plot                 | *(every alias below)*       |
+| [`generic_numbering.csv`](examples/plot_ini/generic_numbering.csv)             | Generic residue numbers (Ballesteros–Weinstein / GPCRdb) for every residue label; named once at the top of an INI with `generic_numbering =` | *(top-level key)* |
 | [`pli_stacked_column_1.ini`](examples/plot_ini/pli_stacked_column_1.ini)       | PLI stacked column (per interaction type)       | `PLI-STACKED-COLUMN-1`      |
 | [`pli_stacked_column_2.ini`](examples/plot_ini/pli_stacked_column_2.ini)       | PLI stacked column (backbone vs side-chain)     | `PLI-STACKED-COLUMN-2`      |
 | [`pli_heatmap_1.ini`](examples/plot_ini/pli_heatmap_1.ini)                     | PLI heatmap (residue × frame)                   | `PLI-HEATMAP-1`             |

@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Tuple, Type
 
 from pharmacon.command_line.exceptions import ValidationError
+from pharmacon.utils.generic_numbering import use_generic_numbering
 from pharmacon.command_line.formatter import make_formatter_class
 from pharmacon.utils.validation import (
     validate_bool_flag,
@@ -264,8 +265,10 @@ def validate(args: argparse.Namespace) -> None:
                 # apply plot settings.
                 continue
             config_overrides[section_name.upper()] = _flatten_section(section_body)
+        data["generic_numbering"] = _read_generic_numbering(ini_dict, config_file)
     else:
         data["config"] = None
+        data["generic_numbering"] = None
 
     data["config_overrides"] = config_overrides
 
@@ -361,6 +364,8 @@ def run(args: argparse.Namespace) -> None:
     is_merged: bool = args.is_merged
     maxwarnings: int = args.maxwarnings
     overrides_by_alias: Dict[str, Dict[str, Any]] = args.config_overrides
+    # The INI's generic_numbering table, shared by every plot of the run.
+    numbering = getattr(args, "generic_numbering", None)
 
     # Header
     header("Plot PTA")
@@ -368,6 +373,7 @@ def run(args: argparse.Namespace) -> None:
     log.info("Input          : %s", args.input)
     log.info("Output dir     : %s", output_dir)
     log.info("Config         : %s", args.config if args.config else "(none)")
+    log.info("Generic numbers: %s", numbering.path if numbering else "(none)")
     log.info("Overwrite      : %s", args.overwrite)
     log.info("Max warnings   : %d", maxwarnings)
     log.info("Merged file    : %s", is_merged)
@@ -379,6 +385,7 @@ def run(args: argparse.Namespace) -> None:
     cfg.add_row("Input", str(args.input))
     cfg.add_row("Output directory", str(output_dir))
     cfg.add_row("Config", str(args.config) if args.config else "(none)")
+    cfg.add_row("Generic numbering", str(numbering.path) if numbering else "(none)")
     cfg.add_row("Overwrite", str(args.overwrite))
     cfg.add_row("Max warnings", str(maxwarnings))
     cfg.add_row("Merged file", str(is_merged))
@@ -417,6 +424,7 @@ def run(args: argparse.Namespace) -> None:
                 f"{n_warnings} coercion warning(s) exceed --maxwarnings {maxwarnings}",
             ))
             return None
+        use_generic_numbering(instance, numbering)
         return instance
 
     def _invoke(label: str, fn: Callable[..., None], **kwargs: Any) -> None:
@@ -437,6 +445,10 @@ def run(args: argparse.Namespace) -> None:
             skipped.append((label, f"{type(exc).__name__}: {exc}"))
             console.print(f"  [red]Failed:[/red] {label} — {exc}")
             return
+        finally:
+            # Residues this plot could not give a generic number, said once per plot.
+            if numbering is not None:
+                numbering.report(label)
         rendered.append(label)
         console.print(f"  [green]Rendered:[/green] {label}")
 
@@ -781,6 +793,40 @@ def run(args: argparse.Namespace) -> None:
 
 
 # Helpers
+
+def _read_generic_numbering(ini_dict: Dict[str, Any], config_file: Path) -> Any:
+    """
+    Reads the generic-numbering table the INI names before its first section.
+
+    ``generic_numbering = gpcr.csv`` applies to every plot of the run.  A relative path
+    is taken from the INI file's own folder, so the two can be kept together and the
+    command run from anywhere.  A table that is missing or malformed stops the command
+    here, before any figure is drawn without it.
+
+    :param ini_dict: The parsed INI file.
+    :param config_file: The INI file, for resolving a relative path.
+    :return: The table, or None when the INI names none.
+    :raises ValidationError: If the table cannot be read.
+    """
+    from pharmacon.utils.generic_numbering import GENERIC_NUMBERING_KEY, GenericNumbering
+
+    value = next((v for k, v in ini_dict.items()
+                  if not isinstance(v, dict) and str(k).strip().lower() == GENERIC_NUMBERING_KEY),
+                 None)
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    if isinstance(value, (list, tuple)):
+        raise ValidationError(
+            f"{GENERIC_NUMBERING_KEY} names one CSV file, got {', '.join(map(str, value))}."
+        )
+    path = Path(str(value).strip()).expanduser()
+    if not path.is_absolute():
+        path = Path(config_file).parent / path
+    try:
+        return GenericNumbering.from_csv(path)
+    except (OSError, ValueError) as exc:
+        raise ValidationError(f"{GENERIC_NUMBERING_KEY}: {exc}") from exc
+
 
 def _flatten_section(section: Dict[str, Any]) -> Dict[str, Any]:
     """

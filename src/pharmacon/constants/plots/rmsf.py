@@ -30,7 +30,10 @@ __all__ = ["RMSFPlotSettings"]
 
 
 _VALID_X_AXES = frozenset({"resid", "atom_index", "position", "atom_name"})
-_XTICK_FORMAT_FIELDS = frozenset({"atom_index", "resid", "resname", "atom_name", "position"})
+# {generic}: the residue's generic number from the INI's generic_numbering table
+# (6.55, or "(ECL2) 172"); the residue number when there is none.
+_XTICK_FORMAT_FIELDS = frozenset({"atom_index", "resid", "resname", "atom_name", "position",
+                                  "generic"})
 
 
 @dataclass
@@ -67,13 +70,16 @@ class RMSFPlotSettings(PlotSettingsBase):
     #   x_axis=atom_name → "{atom_name}" labels
     #   other modes      → matplotlib's automatic numeric ticks.
     # Accepts a Python format string with any of:
-    #   {atom_index} {resid} {resname} {atom_name} {position}
+    #   {atom_index} {resid} {resname} {atom_name} {position} {generic}
     # Examples:
     #   xtick_format = {atom_name}
     #   xtick_format = {atom_index} {atom_name}
     #   xtick_format = {resname}{resid}-{atom_name}
     xtick_format: str = ""
     xtick_rotation: str = "auto"   # "auto" or a numeric angle (e.g. "45")
+    # renumber_int is added to every residue number: the residue axis and {resid}
+    renumber: bool = False
+    renumber_int: int | None = None
     xtick_max_labels: int = 200    # thin ticks down to ~this many when exceeded
 
     # ---------------- FONTS ----------------
@@ -255,6 +261,11 @@ class RMSFPlotSettings(PlotSettingsBase):
                 )
                 fmt = ""
         self.xtick_format = fmt
+
+        # RENUMBER: renumber_int is added to every residue number
+        self.renumber = self._safe_bool(self.renumber, False)
+        if self.renumber:
+            self.renumber_int = self._safe_int(self.renumber_int, 0)
 
         # xtick_rotation: "auto" or a numeric angle in [-360, 360].
         # Native ints / floats pass through as float so the value lands on

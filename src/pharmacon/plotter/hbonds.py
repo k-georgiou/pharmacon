@@ -21,6 +21,7 @@ import numpy as np
 
 from pharmacon.logger import get_logger
 from pharmacon.constants.smarts import AA3_to_AA1
+from pharmacon.utils.generic_numbering import residue_label
 from pharmacon.plotter.universal import _get_x_value, _apply_presentation, isolated_rc
 
 
@@ -135,11 +136,9 @@ def _pair_label(r1, r2, settings) -> str:
         resname, resid, chainid, segid = res[0], res[1], res[2], res[3]
         if settings.aa3_to_aa1:
             resname = AA3_to_AA1.get(str(resname).upper(), resname)
-        label = settings.representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        if settings.renumber and settings.renumber_int is not None:
+            resid = int(resid) + settings.renumber_int
+        label = residue_label(settings.representation, resname, resid, chainid, segid, settings)
         return label
     return f"{one(r1)}–{one(r2)}"
 
@@ -234,11 +233,9 @@ def _residue_label(res, settings) -> str:
     resname, resid, chainid, segid = res[0], res[1], res[2], res[3]
     if settings.aa3_to_aa1:
         resname = AA3_to_AA1.get(str(resname).upper(), resname)
-    label = settings.representation
-    label = label.replace("resname", str(resname))
-    label = label.replace("resid", str(resid))
-    label = label.replace("chainid", str(chainid))
-    label = label.replace("segid", str(segid))
+    if settings.renumber and settings.renumber_int is not None:
+        resid = int(resid) + settings.renumber_int
+    label = residue_label(settings.representation, resname, resid, chainid, segid, settings)
     return label
 
 

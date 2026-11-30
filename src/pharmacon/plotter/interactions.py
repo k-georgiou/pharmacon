@@ -31,6 +31,7 @@ from matplotlib.colors import is_color_like
 import networkx as nx
 from pharmacon.logger import get_logger, PharmaconLogger
 from pharmacon.plotter.universal import isolated_rc
+from pharmacon.utils.generic_numbering import residue_label
 
 from pharmacon.constants import (PLIStackedSettings1,  PLIStackedSettings2, PLIHeatmapSettings1, PLIHeatmapSettings2,
                                  PLIPieChartsSettings1, PLILigandMonitorSettings,
@@ -330,11 +331,7 @@ def plot_protein_ligand_interactions_stacked_column_1_from_file(pta_file, *,
                     segid = new_seg
                     break
 
-        label = settings.x_axis_representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.x_axis_representation, resname, resid, chainid, segid, settings)
 
         x_labels.append(label)
 
@@ -695,11 +692,7 @@ def plot_protein_ligand_interactions_stacked_column_2_from_file(pta_file, *,
                     break
 
         # Build label using representation
-        label = settings.x_axis_representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.x_axis_representation, resname, resid, chainid, segid, settings)
 
         labels.append(label)
         backbone_vals.append(bb_freq)
@@ -1008,11 +1001,7 @@ def plot_protein_ligand_interactions_heatmap_1_from_file(pta_file, *,
                     break
 
         # Build label
-        label = settings.y_axis_representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.y_axis_representation, resname, resid, chainid, segid, settings)
 
         labels.append(label)
 
@@ -1444,6 +1433,20 @@ def plot_protein_ligand_interactions_heatmap_2_from_file(pta_file, *,
     return None
 
 
+def _file_safe(label: str) -> str:
+    """
+    Turns a residue label into a file name that works on every system.
+
+    Labels carry a colon (``A:PHE45``), which Windows does not allow, and with generic
+    numbering spaces and brackets as well (``A:ILE (ECL2) 175``).  Every run of anything
+    but letters, digits, dots and hyphens becomes one underscore.
+
+    :param label: The residue label shown on the figure.
+    :return: The label as a file-name part: ``A_PHE45``, ``A_ILE_ECL2_175``.
+    """
+    return re.sub(r"[^A-Za-z0-9.\-]+", "_", str(label)).strip("_")
+
+
 @isolated_rc
 def plot_protein_ligand_interactions_pie_charts_from_file(pta_file, *,
                                                           group_name: str,
@@ -1575,11 +1578,10 @@ def plot_protein_ligand_interactions_pie_charts_from_file(pta_file, *,
             if atom_type not in ("SC", "BB"):
                 continue
 
-            label = settings.x_axis_representation
-            label = label.replace("resname", str(resname))
-            label = label.replace("resid", str(resid))
-            label = label.replace("chainid", str(chainid))
-            label = label.replace("segid", str(segid))
+            if settings.renumber and settings.renumber_int is not None:
+                resid = resid + settings.renumber_int
+
+            label = residue_label(settings.x_axis_representation, resname, resid, chainid, segid, settings)
 
             residue_key = (label, atom_type)
             if residue_key in seen_in_frame:
@@ -1643,7 +1645,7 @@ def plot_protein_ligand_interactions_pie_charts_from_file(pta_file, *,
                 pad=14,
             )
 
-        fpath = out_dir / f"{i:03d}_{residue}.{output_format}"
+        fpath = out_dir / f"{i:03d}_{_file_safe(residue)}.{output_format}"
         if tight_layout:
             plt.tight_layout()
 
@@ -1909,11 +1911,7 @@ def plot_protein_ligand_interactions_ligand_monitor_from_file(pta_file, *,
                     break
 
         # Build residue label
-        label = settings.y_axis_representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.y_axis_representation, resname, resid, chainid, segid, settings)
 
         residue_labels.append(label)
         processed.append((label, atom_dict))
@@ -2185,7 +2183,7 @@ def build_pli_merged_stacked_data(pta_file, *, group_name: str, mode_name: str, 
     :param threshold: Minimum mean frequency value to include an interaction in the results.
     :param aa3_to_aa1: Flag to determine whether to convert residues from 3-letter to 1-letter codes.
     :param renumber: Flag indicating whether residue renumbering should be applied.
-    :param renumber_int: Starting integer for residue renumbering, required if renumber is True.
+    :param renumber_int: Offset added to every residue number, required if renumber is True.
     :param debug: Boolean flag for enabling or disabling debug logging.
     :return: A tuple containing the processed data:
         - List of ordered residues represented as tuples (resname, resid, chainid, segid).
@@ -2247,23 +2245,10 @@ def build_pli_merged_stacked_data(pta_file, *, group_name: str, mode_name: str, 
         logger.trace("Dataset path: {}", dset_path)
         logger.trace("Rows: {}", dset.size)
 
-    resid_map = {}
-    if renumber:
-        if renumber_int is None:
-            raise RuntimeError("renumber=True but renumber_int=None")
-
-        current = renumber_int
-        for row in dset:
-            rec = json.loads(row)
-            r_protein, _, _ = rec["key"]
-            resid = r_protein[1]
-            if resid not in resid_map:
-                resid_map[resid] = current
-                current += 1
-
-        if debug:
-            logger.trace("---- RENUMBER MAP ----")
-            logger.trace("{}", resid_map)
+    # renumber_int is an offset added to every residue number, as in every other
+    # residue plot; it used to number the residues 1, 2, 3, ... in order of appearance.
+    if renumber and renumber_int is None:
+        raise RuntimeError("renumber=True but renumber_int=None")
 
     data = {}
     residue_order = {}
@@ -2283,7 +2268,7 @@ def build_pli_merged_stacked_data(pta_file, *, group_name: str, mode_name: str, 
         resname, resid, chainid, segid = r_protein
 
         if renumber:
-            resid = resid_map[resid]
+            resid = int(resid) + int(renumber_int)
 
         if aa3_to_aa1:
             resname = AA3_to_AA1.get(str(resname).upper(), resname)
@@ -2371,19 +2356,10 @@ def build_pli_normal_data(pta_file, *, group_name: str, mode_name: str, threshol
     if getattr(dset, "size", 0) == 0:
         raise RuntimeError("Dataset is empty.")
 
-    resid_map = {}
-    if renumber:
-        if renumber_int is None:
-            raise RuntimeError("renumber=True but renumber_int=None")
-
-        current = renumber_int
-        for row in dset:
-            rec = json.loads(row)
-            r_protein, _, _ = rec["key"]
-            resid = r_protein[1]
-            if resid not in resid_map:
-                resid_map[resid] = current
-                current += 1
+    # renumber_int is an offset added to every residue number, as in every other
+    # residue plot; it used to number the residues 1, 2, 3, ... in order of appearance.
+    if renumber and renumber_int is None:
+        raise RuntimeError("renumber=True but renumber_int=None")
 
     data = {}
     residue_order = {}
@@ -2402,7 +2378,7 @@ def build_pli_normal_data(pta_file, *, group_name: str, mode_name: str, threshol
         resname, resid, chainid, segid = r_protein
 
         if renumber:
-            resid = resid_map[resid]
+            resid = int(resid) + int(renumber_int)
 
         if aa3_to_aa1:
             resname = AA3_to_AA1.get(str(resname).upper(), resname)
@@ -2491,11 +2467,7 @@ def _collect_ppi_pairs(pta_file, group_name: str, settings):
                     segid = new_seg
                     break
 
-        label = settings.representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.representation, resname, resid, chainid, segid, settings)
         return label
 
     for frame in frame_indices:
@@ -2788,11 +2760,7 @@ def build_ppi_heatmap_matrix(pta_file, *, group_name: str, mode_name: str,
                 if lo <= resid <= hi:
                     segid = new_seg
                     break
-        label = settings.representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.representation, resname, resid, chainid, segid, settings)
         return label, resid
 
     pair_freq: Dict[Tuple[str, str], float] = {}
@@ -3118,11 +3086,7 @@ def plot_protein_protein_interactions_stacked_column_from_file(
                     segid = new_seg
                     break
 
-        label = settings.representation
-        label = label.replace("resname", str(resname))
-        label = label.replace("resid", str(resid))
-        label = label.replace("chainid", str(chainid))
-        label = label.replace("segid", str(segid))
+        label = residue_label(settings.representation, resname, resid, chainid, segid, settings)
 
         return label
 

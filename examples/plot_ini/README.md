@@ -56,6 +56,7 @@ pharmacon plot pta -i merged.pta -o ./plots -c examples/plot_ini/all_plots.ini
 | `hbonds_count_per_frame.ini`  | H-bonds         | `HBONDS-COUNT-PER-FRAME`  | Number of H-bonds vs frame/time                                  |
 | `hbonds_occupancy.ini`        | H-bonds         | `HBONDS-OCCUPANCY`        | Ranked per-pair occupancy bar                                    |
 | `hbonds_network.ini`          | H-bonds         | `HBONDS-NETWORK`          | Residue H-bond network graph                                     |
+| `generic_numbering.csv`       | (all residues)  | `generic_numbering` key   | Template table of generic residue numbers (section 3.7)          |
 
 > [!NOTE]
 > Every plot is produced by `pharmacon plot pta`. It auto-discovers the
@@ -246,7 +247,7 @@ also available.
 | `legend_bbox_y`        | varies  | vertical offset for off-axis legends                   |
 | `legend_margin_bottom` | varies  | bottom margin so an off-axis legend isn't clipped      |
 
-### 3.6 Residue-label rewriting (PLI / PPI / H-bonds)
+### 3.6 Residue-label rewriting (PLI / PPI / H-bonds / RMSF)
 
 Several plots show residue identifiers. Rewrite them via:
 
@@ -254,8 +255,8 @@ Several plots show residue identifiers. Rewrite them via:
 |-------------------------------------------------------------------------|------------------------|--------------------------------------------------------------------------------|
 | `representation` *or* `x_axis_representation` / `y_axis_representation`  | `chainid:resnameresid` | Combine `resname`, `resid`, `chainid`, `segid` with `:`, `-`, `_`, or nothing  |
 | `aa3_to_aa1`                                                            | varies                 | `ALA` → `A`, `LYS` → `K`, …                                                     |
-| `renumber`                                                              | `False`                | Reassign residue numbers sequentially from `renumber_int` (first-seen order)   |
-| `renumber_int`                                                          | `0`                    | start integer for renumbering                                                  |
+| `renumber`                                                              | `False`                | add `renumber_int` to every residue number                                     |
+| `renumber_int`                                                          | `0`                    | the offset: `8` turns `N242` into `N250` (RMSF: the axis and `{resid}`)        |
 | `alter_chains` / `alter_segments`                                       | `False`                | rename chains/segments by resid range (see below)                              |
 | `alter_chains_str` / `alter_segments_str`                               | `""`                   | **dict** of `new_id → (lo, hi)` resid ranges — quote the whole value           |
 
@@ -271,6 +272,51 @@ Representation examples:
 > alter_chains_str = "{'A': (1, 300), 'B': (301, 600)}"   # resid 1–300 → chain A, 301–600 → chain B
 > ```
 > Writing `A,B,C` or `A>X` will not work. Same shape for `alter_segments_str`.
+
+### 3.7 Generic residue numbering (GPCRs)
+
+Name a CSV **once, at the top of the INI, before the first section**. A relative
+path is read from the INI file's own folder:
+
+```ini
+generic_numbering = generic_numbering.csv
+
+[PLI-HEATMAP-1]
+fig_title = Ligand contacts
+```
+
+Every plot that labels amino-acid residues then uses it: PLI stacked columns 1 and
+2, heatmap 1, pie charts and ligand monitor; PPI heatmap, stacked column and
+timeline pairs; H-bond heatmap, timeline pairs, occupancy and network; and RMSF
+through `{generic}` in `xtick_format`. Start from
+[`generic_numbering.csv`](generic_numbering.csv):
+
+| Column    | Required | Meaning                                                                    |
+|-----------|----------|----------------------------------------------------------------------------|
+| `chain`   | no       | the chain or segment the row applies to; absent or empty matches any chain |
+| `resname` | yes      | the amino acid, one- or three-letter (`N`, `ASN`; `HSD`, `HIE`, … match `H`) |
+| `resid`   | yes      | the number the plot shows, i.e. after `renumber` / `renumber_int`          |
+| `generic` | yes      | a helix number (`6.55`, `6x55`, `6.55x55`) or a region (`ECL2`, `ICL3`, `H8`) |
+
+A helix number replaces the residue number: `N250` becomes `N 6.55` (`A:N 6.55`
+with `chainid:resnameresid`). A region is shown beside it: `E172` becomes
+`E (ECL2) 172`. Numbers are shown exactly as written. Ballesteros–Weinstein and
+GPCRdb numbers differ wherever a helix has a bulge, so one is never converted
+into the other.
+
+A residue is relabelled only when its amino acid **and** its number match a row,
+and its chain too when the row gives one. Everything else keeps its usual label,
+and each plot logs once:
+
+- the residues missing from the table;
+- the residues whose amino acid differs from the table's. This usually means
+  `renumber_int` is wrong: with a structure numbered from 1 and a sequence offset
+  of 8, set `renumber = True` and `renumber_int = 8` in each plot section, and
+  N242 is shown and matched as N250.
+
+Ligands, water, ions and residues on chains the table does not name are never
+reported. None of these messages count towards `--maxwarnings`. A table that is
+missing or malformed stops the command before any figure is drawn.
 
 ---
 
@@ -321,7 +367,7 @@ selection; no frame axis.
 | Key                                | Default        | Notes                                                                                              |
 |------------------------------------|----------------|----------------------------------------------------------------------------------------------------|
 | `x_axis`                           | `resid`        | `resid` / `atom_index` / `position` / `atom_name`                                                  |
-| `xtick_format`                     | `""`           | Python format string — fields: `{atom_index}`, `{resid}`, `{resname}`, `{atom_name}`, `{position}` |
+| `xtick_format`                     | `""`           | Python format string — fields: `{atom_index}`, `{resid}`, `{resname}`, `{atom_name}`, `{position}`, `{generic}` (see 3.7) |
 | `xtick_rotation`                   | `auto`         | `auto` (90° if many labels) or any angle                                                           |
 | `xtick_max_labels`                 | 200            | thin xticks via stride above this                                                                  |
 | `x_min`, `x_max`, `y_min`, `y_max` | `auto`         | `auto` or numeric                                                                                  |
@@ -505,7 +551,10 @@ Interaction-type × frame auto-sized heatmap.
 | `fig_size_width`, `fig_size_height`                  | 10 / 6          | fixed figure size (empty = these defaults)   |
 
 ### 7.5 Pie charts — `[PLI-PIE-CHARTS-1]`
-One pie per residue + optional collage.
+One pie per residue + optional collage. Each pie is saved as its rank and residue
+label, with every run of characters other than letters, digits, dots and hyphens
+written as `_`: `A:PHE45` → `001_A_PHE45.png`, `A:ILE (ECL2) 175` →
+`003_A_ILE_ECL2_175.png`. The title on the pie keeps the label as shown.
 **Aliases:** `PLI-PIE-CHARTS-1`, `PLI_PIE_CHARTS_1`, … · **Example:** `pli_pie_charts_1.ini`
 
 | Key                                | Default | Notes                                                       |

@@ -153,6 +153,8 @@ class HBondsOccupancy(PlotSettingsBase):
     # Labeling
     representation: str = "chainid:resnameresid"
     aa3_to_aa1: bool = True
+    renumber: bool = False
+    renumber_int: int | None = None
 
     # Disable switches
     disable_title: bool = False
@@ -221,6 +223,10 @@ class HBondsOccupancy(PlotSettingsBase):
 
         self.representation = _validate_representation(self)
         self.aa3_to_aa1 = self._safe_bool(self.aa3_to_aa1, True)
+        # renumber_int is added to every residue number
+        self.renumber = self._safe_bool(self.renumber, False)
+        if self.renumber:
+            self.renumber_int = self._safe_int(self.renumber_int, 0)
         self.disable_title = self._safe_bool(self.disable_title, False)
         self.disable_x_axis = self._safe_bool(self.disable_x_axis, False)
         self.disable_y_axis = self._safe_bool(self.disable_y_axis, False)
@@ -301,6 +307,8 @@ class HBondsNetwork(PlotSettingsBase):
     # Labeling
     representation: str = "chainid:resnameresid"
     aa3_to_aa1: bool = True
+    renumber: bool = False
+    renumber_int: int | None = None
     label_top_n: int = 15           # label the N highest-degree hubs (0 = none, -1 = all)
 
     # Layout
@@ -359,6 +367,10 @@ class HBondsNetwork(PlotSettingsBase):
 
         self.representation = _validate_representation(self)
         self.aa3_to_aa1 = self._safe_bool(self.aa3_to_aa1, True)
+        # renumber_int is added to every residue number
+        self.renumber = self._safe_bool(self.renumber, False)
+        if self.renumber:
+            self.renumber_int = self._safe_int(self.renumber_int, 0)
         self.label_top_n = self._safe_int(self.label_top_n, 15, -1)
 
         self.layout = str(self.layout).strip().lower()

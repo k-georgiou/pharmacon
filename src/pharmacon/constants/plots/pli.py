@@ -142,7 +142,7 @@ class ProteinLigandInteractionsStackedColumn1PlotSettings(PlotSettingsBase):
 
     :ivar aa3_to_aa1: Flag to convert three-letter amino acid codes to one-letter codes.
     :ivar renumber: Flag to renumber residues instead of using original numbering.
-    :ivar renumber_int: Starting integer for renumbering residues.
+    :ivar renumber_int: Offset added to every residue number when renumbering.
     :ivar alter_chains: Flag to modify chain identifiers in the plot.
     :ivar alter_segments: Flag to modify segment identifiers in the plot.
     :ivar alter_chains_str: String specification for altering chain identifiers.
@@ -1157,6 +1157,8 @@ class ProteinLigandInteractionsPieCharts1PlotSettings(PlotSettingsBase):
 
     # Residue label representation (SC2 style)
     x_axis_representation: str = "chainid:resnameresid"
+    renumber: bool = False
+    renumber_int: int | None = None
 
     # Validation
     def _validate_fields(self) -> None:
@@ -1230,6 +1232,11 @@ class ProteinLigandInteractionsPieCharts1PlotSettings(PlotSettingsBase):
             self.x_axis_representation = "chainid:resnameresid"
         else:
             self.x_axis_representation = rep
+
+        # RENUMBER: renumber_int is added to every residue number
+        self.renumber = self._safe_bool(self.renumber, False)
+        if self.renumber:
+            self.renumber_int = self._safe_int(self.renumber_int, 0)
 
     # Namespace export
     def namespace(self) -> Namespace:

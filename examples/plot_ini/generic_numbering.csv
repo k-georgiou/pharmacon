@@ -1,0 +1,26 @@
+# Pharmacon: A Molecular Dynamics Simulation Analysis Toolkit
+#    Copyright© 2026  Kyriakos Georgiou
+#
+# Generic residue numbering (Ballesteros-Weinstein / GPCRdb) for plot labels.
+#
+# Name this file once, at the top of a plot INI, before the first section:
+#     generic_numbering = generic_numbering.csv
+# A relative path is read from the INI file's own folder.
+#
+# Columns:
+#   chain    optional: the chain or segment the row applies to. Leave the column out,
+#            or a cell empty, to match any chain.
+#   resname  the amino acid, one- or three-letter: N or ASN (HSD, HIE, ... match H).
+#   resid    the residue number as the plot shows it, i.e. after renumber/renumber_int.
+#   generic  a helix number, shown exactly as written: 6.55 (Ballesteros-Weinstein),
+#            6x55 (GPCRdb) or 6.55x55; or a region name, shown beside the number:
+#            ECL2 turns E172 into "E (ECL2) 172".
+#
+# A residue is relabelled only when its resname AND resid match a row (and its chain,
+# if the row gives one). Lines starting with # are ignored.
+#
+# The two rows below only show the format: replace them with your receptor's
+# numbering, for example from GPCRdb's residue table.
+chain,resname,resid,generic
+A,N,250,6.55
+A,E,172,ECL2

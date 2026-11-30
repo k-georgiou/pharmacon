@@ -109,16 +109,20 @@ class TestBuildPliNormalData:
         for resname, _, _, _ in residues:
             assert len(resname) == 1, f"expected 1-letter, got {resname!r}"
 
-    def test_renumber_starts_at_supplied_int(self, tmp_path):
+    def test_renumber_adds_supplied_int(self, tmp_path):
         pta = build_pli_pta(tmp_path / "pli.pta", n_frames=100)
         with PharmaconPTAFile(pta, mode="r") as f:
+            plain, _, _ = build_pli_normal_data(
+                f, group_name="pl_interactions", mode_name="mode1",
+                threshold=0.0, aa3_to_aa1=False, renumber=False, renumber_int=None,
+            )
             residues, _, _ = build_pli_normal_data(
                 f, group_name="pl_interactions", mode_name="mode1",
                 threshold=0.0, aa3_to_aa1=False, renumber=True, renumber_int=1000,
             )
         resids = [r[1] for r in residues]
-        # All renumbered ids must be >= 1000 and increase contiguously.
-        assert min(resids) == 1000
+        # renumber_int is an offset: every id moves by 1000, gaps and order are kept.
+        assert resids == [r[1] + 1000 for r in plain]
         assert resids == sorted(resids)
 
 
