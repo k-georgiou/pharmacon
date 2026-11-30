@@ -1034,7 +1034,7 @@ pharmacon plot pta -i pli_merged.pta -o plots/merged/ --overwrite \
 ```bash
 pharmacon trajectory pca \
     -p protein.prmtop -x md.nc \
-    -sel "protein and name CA" -c 5 \
+    -sel "protein and name CA" -n ca -c 5 \
     -o pca.pta
 
 pharmacon plot pta -i pca.pta -o pca_plots/ --overwrite

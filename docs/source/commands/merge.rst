@@ -15,6 +15,19 @@ zero-warning budget (``-mw 0``), aborts the merge.
 Merged files replace per-frame datasets with aggregate summary tables stored
 under ``modes_merged/``.  The ``is_merged`` root attribute is set to ``True``.
 
+Each input counts as one replica, and the result is their mean and spread across the
+inputs; a time series is combined frame by frame.  Merging is therefore not a way to
+join consecutive segments of one simulation: join the trajectories first (for example
+with ``gmx trjcat``) and run the analysis once.
+
+The inputs are checked before anything is written:
+
+- at least two files are needed; ``-i`` takes several files and may also be repeated
+  (``-i rep1/rmsd.pta -i rep2/rmsd.pta``);
+- the same file given twice, under any path, and two files holding identical data are
+  refused: a replica counted twice would make the spread look smaller than it is;
+- PCA results cannot be merged.
+
 .. contents:: Subcommands
    :local:
    :depth: 1
@@ -37,7 +50,7 @@ Merge two or more ``.pta`` files into one aggregated artifact.
      - Description
    * - ``-i / --input``
      - Yes
-     - Two or more input ``.pta`` files (space-separated)
+     - Two or more input ``.pta`` files, space-separated; ``-i`` may also be repeated
    * - ``-o / --output``
      - Yes
      - Output merged ``.pta`` file
@@ -59,12 +72,12 @@ Merge two or more ``.pta`` files into one aggregated artifact.
 
 **Examples**
 
-Merge two RMSD files from consecutive trajectory segments:
+Merge two RMSD replicas:
 
 .. code-block:: bash
 
    pharmacon merge results \
-       -i seg1/rmsd.pta seg2/rmsd.pta \
+       -i rep1/rmsd.pta rep2/rmsd.pta \
        -o merged_rmsd.pta
 
 Merge three replicate interaction files:

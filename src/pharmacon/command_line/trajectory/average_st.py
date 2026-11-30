@@ -155,7 +155,7 @@ def build_parser(subparsers: argparse._SubParsersAction,  # type: ignore[type-ar
         type=int,
         default=None,
         required=False,
-        help="End frame; None means last frame (default: None). [OPTIONAL]",
+        help="Last frame, included: -b 0 -e 10 averages frames 0-10 (default: the last frame). [OPTIONAL]",
     )
 
     tr.add_argument(

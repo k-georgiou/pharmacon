@@ -115,6 +115,9 @@ mappings.  Supports FASTA export via ``pharmacon export psa``.
    * - ``-p / --topology``
      - Yes
      - Input topology file (``.pdb``, ``.gro``, ``.crd``)
+   * - ``-sel / --selection``
+     - No
+     - MDAnalysis selection of the protein atoms to read the sequence from (default: ``protein``)
    * - ``-o / --output``
      - No
      - Output ``.psa`` file (default: ``sequence.psa``)

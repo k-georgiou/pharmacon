@@ -4,6 +4,7 @@
 # https://www.sphinx-doc.org/en/master/usage/configuration.html
 
 import re
+import tomllib
 from pathlib import Path
 
 
@@ -48,7 +49,9 @@ _GEN.mkdir(exist_ok=True)
 project = 'Pharmacon'
 copyright = '2026, Kyriakos Georgiou'
 author = 'Kyriakos Georgiou'
-release = '1.0.3'
+# Read from pyproject.toml, so the version shown cannot fall behind a release.
+with open(_REPO / "pyproject.toml", "rb") as _pyproject:
+    release = tomllib.load(_pyproject)["project"]["version"]
 
 # -- General configuration ---------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#general-configuration

@@ -59,7 +59,7 @@ Common flags (all trajectory subcommands)
    * - ``-b / --begin``
      - First frame (default: 0)
    * - ``-e / --end``
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame). ``average-st`` is the exception: it includes the end frame.
    * - ``-s / --step``
      - Process every Nth frame (default: 1)
    * - ``-l / --log``
@@ -122,6 +122,7 @@ Example 3 — PCA
        -p protein.prmtop \
        -x md.nc \
        -sel "protein and name CA" \
+       -n ca \
        -c 5 \
        -o pca.pta
 

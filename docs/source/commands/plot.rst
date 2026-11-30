@@ -116,7 +116,7 @@ Generate all PCA plots:
 
 .. code-block:: bash
 
-   pharmacon trajectory pca -p topol.tpr -x traj.xtc -sel "protein and name CA" -c 5 -o pca.pta
+   pharmacon trajectory pca -p topol.tpr -x traj.xtc -sel "protein and name CA" -n ca -c 5 -o pca.pta
    pharmacon plot pta -i pca.pta -o pca_plots/ --overwrite
    # Produces: pca_timeseries, pca_scatter, pca_variance_ratio,
    #            pca_probability, pca_heatmap_fes

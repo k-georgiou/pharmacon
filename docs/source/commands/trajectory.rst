@@ -63,7 +63,7 @@ fitting (alignment) group.
      - One or more MDAnalysis selection strings for RMSD calculation
    * - ``-n / --names``
      - Yes
-     - Label for each selection (must match count of ``-sel``)
+     - Label for each selection (must match count of ``-sel``; unique, without ``/``)
    * - ``-f / --fitting-group``
      - Yes
      - MDAnalysis selection used for structural alignment before RMSD
@@ -81,7 +81,7 @@ fitting (alignment) group.
      - First frame to process (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame to process (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Process every Nth frame (default: 1)
@@ -179,7 +179,7 @@ the initial frame, build the average structure, then re-align to it); pass
      - One or more MDAnalysis selection strings for per-atom RMSF
    * - ``-n / --names``
      - Yes
-     - Label for each selection (must match count of ``-sel``)
+     - Label for each selection (must match count of ``-sel``; unique, without ``/``)
    * - ``-f / --fitting-group``
      - Yes
      - MDAnalysis selection used for in-memory alignment before RMSF
@@ -198,7 +198,7 @@ the initial frame, build the average structure, then re-align to it); pass
      - First frame to process (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame to process (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Process every Nth frame (default: 1)
@@ -274,7 +274,7 @@ centre-of-mass, and centre-of-geometry modes with PBC awareness.
      - Distance method per pair: ``MIN``, ``MAX``, ``COM``, ``COG``
    * - ``-n / --names``
      - Yes
-     - Label for each distance pair
+     - Label for each distance pair (unique, without ``/``)
    * - ``-o / --output``
      - No
      - Output ``.pta`` file (default: ``distances.pta``)
@@ -289,7 +289,7 @@ centre-of-mass, and centre-of-geometry modes with PBC awareness.
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
@@ -370,6 +370,11 @@ supported:
 - **Dihedral / torsion angle** — select four atoms; Pharmacon measures the torsion around the central bond.
   Example: ``"index 10 or index 11 or index 12 or index 13"``
 
+The atoms are measured in the order they are written: ``"index 12 or index 10 or index 11"``
+is the angle at atom 10, and a dihedral follows the chain as written.  This holds when each
+part joined by ``or`` selects one atom; a selection such as ``"index 10:12"`` names no
+order, so its atoms are taken in index order.
+
 All calculations are PBC-aware when box dimensions are available.
 
 **Arguments**
@@ -392,7 +397,7 @@ All calculations are PBC-aware when box dimensions are available.
      - Selection strings defining each angle (see syntax above)
    * - ``-n / --names``
      - Yes
-     - Label for each angle measurement
+     - Label for each angle measurement (unique, without ``/``)
    * - ``-o / --output``
      - No
      - Output ``.pta`` file (default: ``angles.pta``)
@@ -404,7 +409,7 @@ All calculations are PBC-aware when box dimensions are available.
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
@@ -498,7 +503,7 @@ sole interest; for full interaction profiling see :ref:`pl-interactions`.
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
@@ -640,7 +645,7 @@ both partners plus interaction-specific geometric details.
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
@@ -788,7 +793,7 @@ over a trajectory.  Supports the same nine interaction types as
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
@@ -855,7 +860,8 @@ pca
 ---
 
 Principal Component Analysis on atomic positions over a trajectory.  Outputs
-eigenvalues (explained variance ratios), eigenvectors (principal components),
+the fraction of the total variance each component explains, the eigenvectors
+(principal components),
 and per-frame projections.  Results support scatter plots, time-series
 projections, variance scree plots, free-energy surface (FES) heatmaps, and
 probability density heatmaps via ``pharmacon plot pta``.
@@ -878,9 +884,14 @@ probability density heatmaps via ``pharmacon plot pta``.
    * - ``-sel / --selection``
      - Yes
      - MDAnalysis selection of atoms to include in PCA
+   * - ``-n / --names``
+     - Yes
+     - Label for each selection (must match count of ``-sel``; unique, without ``/``)
    * - ``-c / --components``
      - No
-     - Number of principal components to retain (default: 3)
+     - Number of principal components to retain (default: 3); at most 3 × the number of
+       selected atoms.  Components beyond the number of frames analysed carry no variance,
+       and PCA needs at least 2 frames.
    * - ``-o / --output``
      - No
      - Output ``.pta`` file (default: ``pca.pta``)
@@ -895,7 +906,7 @@ probability density heatmaps via ``pharmacon plot pta``.
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - End frame, not included: ``-b 0 -e 10`` reads frames 0–9 (default: to the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
@@ -923,6 +934,7 @@ PCA on C-alpha atoms, 5 components:
        -x traj.xtc \
        -o pca.pta \
        -sel "protein and name CA" \
+       -n ca \
        -c 5
 
 PCA on backbone, 10 components, every 5th frame:
@@ -934,6 +946,7 @@ PCA on backbone, 10 components, every 5th frame:
        -x traj.xtc \
        -o pca_bb.pta \
        -sel "backbone" \
+       -n backbone \
        -c 10 \
        -s 5
 
@@ -970,6 +983,10 @@ coordinate file for visualisation or further analysis.
    * - ``-sel / --selection``
      - Yes
      - MDAnalysis selection of atoms to average
+   * - ``-ws / --write-selection``
+     - No
+     - Atoms to write to the output file (default: the ``-sel`` atoms), e.g. average on
+       ``protein and name CA`` but write every ``protein`` atom
    * - ``-o / --output``
      - No
      - Output coordinate file (default: ``average_st.pdb``)
@@ -984,7 +1001,7 @@ coordinate file for visualisation or further analysis.
      - First frame (default: 0)
    * - ``-e / --end``
      - No
-     - Last frame (default: last)
+     - Last frame, included: ``-b 0 -e 10`` averages frames 0–10 (default: the last frame)
    * - ``-s / --step``
      - No
      - Frame stride (default: 1)
