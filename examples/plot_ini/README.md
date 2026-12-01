@@ -669,6 +669,8 @@ Number of H-bonds vs frame/time (line).
 | `x_axis`       | `frame_index` | `frame_index`, `time_ns`, `time_ps`, `time_us` — auto-labels the x-axis  |
 | `line_width`, `line_style`, `line_colors` | universal | quote each hex                                       |
 | `enable_grid`, `grid_style`, `grid_alpha` | grid styling |                                                       |
+| `x_min`, `x_max`, `y_min`, `y_max` | `auto` | a number fixes that end of the axis, in the units of `x_axis` |
+| `plot_every_n` | 1 | keep every Nth frame (1 – 100000) |
 
 ### 9.4 Occupancy ranking — `[HBONDS-OCCUPANCY]`
 Ranked horizontal bar of per-pair occupancy (built from mode2).
