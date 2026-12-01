@@ -112,6 +112,26 @@ Use the master INI that covers every plot type:
        -o ./plots/ \
        -c examples/plot_ini/all_plots.ini
 
+Label GPCR residues with Ballesteros–Weinstein or GPCRdb numbers (``N 6.55``
+instead of ``N 250``): name a CSV table once, at the top of the INI, above the
+first section.  A relative path is read from the INI file's folder.  The columns
+are described in :doc:`/plot_configuration` (section 3.7), and
+``examples/plot_ini/generic_numbering_example.csv`` is a complete table:
+
+.. code-block:: ini
+
+   generic_numbering = generic_numbering.csv
+
+   [PLI-STACKED-COLUMN-1]
+   fig_title = Ligand contacts
+
+.. code-block:: bash
+
+   pharmacon plot pta \
+       -i pl_interactions.pta \
+       -o ./plots/ \
+       -c gpcr.ini
+
 Generate all PCA plots:
 
 .. code-block:: bash

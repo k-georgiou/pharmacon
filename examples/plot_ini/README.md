@@ -57,6 +57,7 @@ pharmacon plot pta -i merged.pta -o ./plots -c examples/plot_ini/all_plots.ini
 | `hbonds_occupancy.ini`        | H-bonds         | `HBONDS-OCCUPANCY`        | Ranked per-pair occupancy bar                                    |
 | `hbonds_network.ini`          | H-bonds         | `HBONDS-NETWORK`          | Residue H-bond network graph                                     |
 | `generic_numbering.csv`       | (all residues)  | `generic_numbering` key   | Template table of generic residue numbers (section 3.7)          |
+| `generic_numbering_example.csv` | (all residues) | `generic_numbering` key  | Worked example: the β2-adrenergic receptor (section 3.7)          |
 
 > [!NOTE]
 > Every plot is produced by `pharmacon plot pta`. It auto-discovers the
@@ -289,7 +290,9 @@ Every plot that labels amino-acid residues then uses it: PLI stacked columns 1 a
 2, heatmap 1, pie charts and ligand monitor; PPI heatmap, stacked column and
 timeline pairs; H-bond heatmap, timeline pairs, occupancy and network; and RMSF
 through `{generic}` in `xtick_format`. Start from
-[`generic_numbering.csv`](generic_numbering.csv):
+[`generic_numbering.csv`](generic_numbering.csv), or see
+[`generic_numbering_example.csv`](generic_numbering_example.csv) for a complete
+table (the β2-adrenergic receptor):
 
 | Column    | Required | Meaning                                                                    |
 |-----------|----------|----------------------------------------------------------------------------|

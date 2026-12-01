@@ -1,0 +1,43 @@
+# Pharmacon: A Molecular Dynamics Simulation Analysis Toolkit
+#    Copyright© 2026  Kyriakos Georgiou
+#
+# Example generic numbering table: the human beta2-adrenergic receptor (UniProt
+# P07550) in Ballesteros-Weinstein numbering, for a structure numbered as UniProt.
+# It shows each column in use; take your own receptor's numbers from GPCRdb.
+# Name it at the top of a plot INI, before the first section:
+#     generic_numbering = generic_numbering_example.csv
+#
+# What the rows show:
+#   chain    "A" limits a row to chain A. The F193 row leaves it empty, so it
+#            matches F193 on any chain.
+#   resname  one-letter (D, R, ...) or three-letter (ASP, SER, ...); both work.
+#   resid    the number the plot shows, after renumber/renumber_int. If the
+#            structure is numbered from 1 and the sequence starts 8 later, set
+#            renumber = True and renumber_int = 8 in each plot section.
+#   generic  a helix number replaces the residue number: D113 is shown as
+#            "D 3.32". A region is shown beside it: F193 is shown as "F (ECL2) 193".
+#            GPCRdb forms work the same way and are shown exactly as written,
+#            e.g. 6x48 or 6.48x48 for W286. Use one style throughout a table.
+#
+# Each (chain, resid) may appear once. Lines starting with # are ignored.
+chain,resname,resid,generic
+A,D,79,2.50
+A,ASP,113,3.32
+A,D,130,3.49
+A,R,131,3.50
+A,Y,132,3.51
+A,D,192,ECL2
+,F,193,ECL2
+A,SER,203,5.42
+A,SER,204,5.43
+A,SER,207,5.46
+A,W,286,6.48
+A,F,289,6.51
+A,F,290,6.52
+A,N,293,6.55
+A,K,305,7.32
+A,N,312,7.39
+A,Y,316,7.43
+A,N,322,7.49
+A,P,323,7.50
+A,Y,326,7.53

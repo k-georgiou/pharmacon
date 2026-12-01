@@ -20,7 +20,8 @@
 # if the row gives one). Lines starting with # are ignored.
 #
 # The two rows below only show the format: replace them with your receptor's
-# numbering, for example from GPCRdb's residue table.
+# numbering, for example from GPCRdb's residue table. generic_numbering_example.csv
+# is a complete table for one receptor.
 chain,resname,resid,generic
 A,N,250,6.55
 A,E,172,ECL2
